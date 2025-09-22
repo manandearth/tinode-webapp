@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Generator: Adobe Illustrator 27.2.0, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
+<svg version="1.1" id="Background_1_-_hell" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+	 x="0px" y="0px" viewBox="0 0 900 600" style="enable-background:new 0 0 900 600;" xml:space="preserve">
+<style type="text/css">
+	.st0{opacity:0.85;fill:url(#SVGID_1_);enable-background:new    ;}
+	.st1{fill:none;}
+	.st2{opacity:0.2;fill:#FFFFFF;}
+	.st3{fill:#FFFFFF;}
+</style>
+<linearGradient id="SVGID_1_" gradientUnits="userSpaceOnUse" x1="301.5004" y1="-109.3732" x2="599.4996" y2="709.3732" gradientTransform="matrix(1 0 0 -1 0 600)">
+	<stop  offset="0" style="stop-color:#F3EAAF"/>
+	<stop  offset="1.585328e-02" style="stop-color:#F0E9B0"/>
+	<stop  offset="0.2127" style="stop-color:#CCE3BB"/>
+	<stop  offset="0.4107" style="stop-color:#AFDEC4"/>
+	<stop  offset="0.6082" style="stop-color:#9BDACB"/>
+	<stop  offset="0.8049" style="stop-color:#8FD8CF"/>
+	<stop  offset="1" style="stop-color:#8BD7D0"/>
+</linearGradient>
+<rect x="1" class="st0" width="899" height="600"/>
+<g>
+	<polygon class="st1" points="264.1,600 900,600 900,0.4 140.8,0.4 343.7,571.7 	"/>
+	<path class="st2" d="M161.4,59.9c-1.5-5.3-7.2-14.1-8.6-16.2c-5.8-8.5-10.8-12-19.1-17.9c-11.6-8.7-26.5-17.2-44.1-25.4H1.8V600
+		h115.6c26.3-57.3,49-142.8,60.8-239.8C194,230.5,186.1,116,161.4,59.9z"/>
+</g>
+<g>
+	<path class="st3" d="M900,297.6v47.7"/>
+	<polygon class="st1" points="900,0 454.8,0 900,292.5 	"/>
+	<path class="st1" d="M900,345.2C876.3,410.7,774.6,508.9,633.1,600h104.5L900,352.9V345.2z"/>
+	<path class="st2" d="M899.9,297.4c-35.9-61.6-241.2-9-458.6,117.4c-200.5,109.8-314.2-15.6-355.5-78.1c-3.4-6.1-18-31.4-18-31.4
+		v0.3c-21.5-36.2-43.7-70.4-66-101.9V600h631.3C774.6,508.9,876.3,410.7,900,345.2v-47.7C900,297.5,899.9,297.5,899.9,297.4z"/>
+</g>
+<g>
+	<path class="st1" d="M1.8,600h240.9C144.4,557.3,60.3,508.6,1.8,462.7V600z"/>
+	<path class="st1" d="M358.6,378.1l-0.2-0.2c0,0,26.1,10.7,32.4,13.4c68.6,23.4,229.8,52,318.3-150.8C747.4,146.2,791.8,63,835,0
+		H1.8v297.5C84.5,293.7,216.7,322,358.6,378.1z"/>
+	<path class="st2" d="M835,0c-43.3,63-87.6,146.2-125.9,240.5c-88.5,202.8-249.7,174.2-318.3,150.8c-6.3-2.7-32.4-13.4-32.4-13.4
+		l0.2,0.2C216.7,322,84.5,293.7,1.8,297.5v165.3c58.5,45.8,142.6,94.5,240.9,137.3h554c34.3-45.8,70-105.4,103.3-174.2V0H835z"/>
+</g>
+</svg>

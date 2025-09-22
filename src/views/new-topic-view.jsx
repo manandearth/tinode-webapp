@@ -52,7 +52,7 @@ class NewTopicView extends React.Component {
 
   handleTabClick(e) {
     e.preventDefault();
-    HashNavigation.navigateTo(HashNavigation.addUrlParam(window.location.hash, 'tab', e.currentTarget.dataset.id));
+    HashNavigation.navigateTo(HashNavigation.addUrlParam(window.location.hash, 'tab', e.currentTarget.dataset.id), this.props.navigate);
     this.setState({tabSelected: e.currentTarget.dataset.id});
   }
 
@@ -93,12 +93,6 @@ class NewTopicView extends React.Component {
                 description="Tab title Find" />
             </a>
           </li>
-          <li className={this.state.tabSelected === "grp" ? "active" : null}>
-            <a href="#" data-id="grp" onClick={this.handleTabClick}>
-              <FormattedMessage id="tabtitle_new_group" defaultMessage="new group"
-                description="Tab title New Group" />
-            </a>
-          </li>
           <li className={this.state.tabSelected === "byid" ? "active" : null}>
             <a href="#" data-id="byid" onClick={this.handleTabClick}>
               <FormattedMessage id="tabtitle_group_by_id" defaultMessage="by id"
@@ -106,11 +100,7 @@ class NewTopicView extends React.Component {
             </a>
           </li>
         </ul>
-        {this.state.tabSelected === 'grp' ?
-          <NewTopicGroup
-            tinode={this.props.tinode}
-            onSubmit={this.handleNewGroupSubmit} /> :
-          this.state.tabSelected === 'byid' ?
+        {this.state.tabSelected === 'byid' ?
             <NewTopicById
               onSubmit={this.handleGroupByID}
               onError={this.props.onError} /> :

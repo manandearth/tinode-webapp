@@ -46,7 +46,7 @@
     "defaultMessage": "Archived contacts ({count})",
     "description": "Label for archived chats",
     "missing": false,
-    "obsolete": false
+    "obsolete": true
   },
   "badge_danger": {
     "translation": "Non fiable",
@@ -267,10 +267,10 @@
   },
   "contacts_not_found": {
     "translation": "Vous n'avez aucune conversation<br />¯∖_(ツ)_/¯",
-    "defaultMessage": "You have no chats<br />¯∖_(ツ)_/¯",
+    "defaultMessage": "",
     "description": "HTML message shown in ContactList when no contacts are found",
     "missing": false,
-    "obsolete": false
+    "obsolete": true
   },
   "contacts_not_found_short": {
     "translation": "Aucun contact ne correspond à ''{query}''",
@@ -487,7 +487,7 @@
     "defaultMessage": "Message sound:",
     "description": "Label for message sounds toggle",
     "missing": false,
-    "obsolete": false
+    "obsolete": true
   },
   "label_muting_topic": {
     "translation": "Mué :",
@@ -628,8 +628,8 @@
     "obsolete": false
   },
   "last_seen_timestamp": {
-    "translation": "Vu pour la dernière fois",
-    "defaultMessage": "Last seen",
+    "translation": "Vu pour la dernière fois ",
+    "defaultMessage": "Last time connected",
     "description": "Label for the timestamp of when the user or topic was last online",
     "missing": false,
     "obsolete": false
@@ -804,7 +804,7 @@
   },
   "messaging_disabled_prompt": {
     "translation": "Discussion désactivée",
-    "defaultMessage": "Messaging disabled",
+    "defaultMessage": "Please upgrade your account",
     "description": "Prompt in SendMessage in read-only topic",
     "missing": false,
     "obsolete": false
@@ -1038,7 +1038,7 @@
     "defaultMessage": "Account Settings",
     "description": "Sidepanel title for AccountSettingsView.",
     "missing": false,
-    "obsolete": false
+    "obsolete": true
   },
   "sidepanel_title_archive": {
     "translation": "Conversations Archivées",
@@ -1094,7 +1094,7 @@
     "defaultMessage": "Settings",
     "description": "Sidepanel title for SettingsView.",
     "missing": false,
-    "obsolete": false
+    "obsolete": true
   },
   "stay_logged_in": {
     "translation": "Rester connecté",
@@ -1122,7 +1122,7 @@
     "defaultMessage": "new group",
     "description": "Tab title New Group",
     "missing": false,
-    "obsolete": false
+    "obsolete": true
   },
   "tags_editor_no_tags": {
     "translation": "Ajouter des étiquettes",
@@ -1367,5 +1367,111 @@
     "description": "Unsupported entity in drafty",
     "missing": false,
     "obsolete": false
+  },
+  "you": {
+    "translation": "Tu",
+    "defaultMessage": "you",
+    "description": "you",
+    "missing": false,
+    "obsolete": false
+  },
+  "male": {
+    "translation": "Mâle",
+    "defaultMessage": "Male",
+    "description": "Male",
+    "missing": false,
+    "obsolete": false
+  },
+  "female": {
+    "translation": "Femme",
+    "defaultMessage": "Female",
+    "description": "Female",
+    "missing": false,
+    "obsolete": false
+  },
+  "menu_item_member_pin": {
+    "translation": "",
+    "defaultMessage": "Pin",
+    "description": "Add chat to pinned",
+    "missing": true,
+    "obsolete": false
+  },
+  "menu_item_member_unpin": {
+    "translation": "",
+    "defaultMessage": "Remove pin",
+    "description": "Unpin chat",
+    "missing": true,
+    "obsolete": false
+  },
+  "loading_headline": {
+    "translation": "Chargement de la messagerie...",
+    "missing": false,
+    "obsolete": false
+  },
+  "empty_headline": {
+    "translation": "Chargement des conversations…",
+    "defaultMessage": "Loading Conversations...",
+    "missing": false,
+    "obsolete": true
+  },
+  "empty_line_one": {
+    "translation": "Vous n'avez toujours pas reçu de messages ? N'attendez plus et envoyez-en ! Vous trouverez des profils qui vous correspondent dans votre <a>EasyFind</a>. Nous vous souhaitons bonne chance !",
+    "defaultMessage": "No messages yet? Get active yourself and get in touch. You will find users that match your profile in your <a>EasyFind</a>. We wish you good luck with your search.",
+    "missing": false,
+    "obsolete": true
+  },
+  "empty_line_two": {
+    "translation": "Vous ne voyez pas vos anciens messages ? Visitez notre ",
+    "defaultMessage": "Your previous messages are not showing? Find answers in the",
+    "missing": false,
+    "obsolete": true
+  },
+  "help_center": {
+    "translation": "centre d'aide.",
+    "defaultMessage": "Help Center",
+    "missing": false,
+    "obsolete": true
+  },
+  "loading_line_one": {
+    "translation": "Si la page ne se charge pas, cela signifie que la connexion entre votre compte et notre serveur n'a pas pu être établie. ",
+    "defaultMessage": "If loading does not finish, this means no connection could be established between your account and our server.",
+    "missing": false,
+    "obsolete": false
+  },
+  "loading_line_three": {
+    "translation": "Tu trouveras plus d'informations dans notre <a>centre d'aide.</a>",
+    "defaultMessage": "You can find more info in the <a>Help Center</a>",
+    "missing": false,
+    "obsolete": false
+  },
+  "loading_line_two": {
+    "translation": "Cela peut être dû à votre connexion Internet ou à l'utilisation d'une connexion VPN, d'un bloqueur de publicité ou d'un réglage particulier du pare-feu. Veuillez vérifier votre connexion et réessayer. ",
+    "defaultMessage": "This could be the result of problems with your internet connection or be caused by your use of a VPN, Ad Blocker or particular firewall settings. Please check your connections and try again.",
+    "missing": false,
+    "obsolete": false
+  },
+  "empty_favorites_headline": {
+    "translation": "Your favorites",
+    "defaultMessage": "Your favorites",
+    "missing": false,
+    "obsolete": true
+  },
+  "empty_favorites_message": {
+    "translation": "Currently you haven't selected any au pairs as favourites. That's easy to change. Simply look at the au pair profiles in your search results and mark the most promising ones as favourites. Then you can find them quickly here.",
+    "defaultMessage": "Currently you haven't selected any au pairs as favourites. That's easy to change. Simply look at the au pair profiles in your search results and mark the most promising ones as favourites. Then you can find them quickly here.",
+    "missing": false,
+    "obsolete": true
+  },
+  "empty_easyfind_headline": {
+    "translation": "Your search results",
+    "defaultMessage": "Your search results",
+    "missing": false,
+    "obsolete": true
+  },
+  "empty_easyfind_message": {
+    "translation": "Oops! No profiles seem to match your search criteria at the moment. You can adjust your search criteria to get more search results.",
+    "defaultMessage": "Oops! No profiles seem to match your search criteria at the moment. You can adjust your search criteria to get more search results.",
+    "missing": false,
+    "obsolete": true
   }
 }

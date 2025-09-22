@@ -1,0 +1,9 @@
+.tinode-header-text {
+  display: unset;
+  font-size: 1.4rem;
+  color: red;
+}
+
+.tinode-header-on {
+  color: unset;
+}

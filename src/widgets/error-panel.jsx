@@ -29,12 +29,12 @@ export default class ErrorPanel extends React.PureComponent {
   }
 
   render() {
-    const icons = {err: 'error', warn: 'warning', info: 'info'}
-    const level = icons[this.props.level] || '';
-    const className = 'info-box ' + level;
+    const icons = {err: 'error', warn: 'warning', info: 'info'};
+    const level = icons[this.props.level] ? 'warning' : ''; // this is set to warning level only for styling reasons
+
+    const className = 'info-box ' + level + ' info-box--sidepanel';
     return (
       <div className={className}>
-        <div className="icon"><i className="material-icons">{level}</i></div>
         <span>
           {this.props.text}
           {this.props.action ?

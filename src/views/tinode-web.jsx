@@ -1,4 +1,5 @@
 // The top-level class to hold all functionality together.
+import ReactDOM from 'react-dom';
 import React from 'react';
 import { FormattedMessage, defineMessages, injectIntl } from 'react-intl';
 
@@ -13,21 +14,23 @@ import ContextMenu from '../widgets/context-menu.jsx';
 import ForwardDialog from '../widgets/forward-dialog.jsx';
 
 import InfoView from './info-view.jsx';
-import MessagesView from './messages-view.jsx';
+import MainView from './main-view.jsx';
 import SidepanelView from './sidepanel-view.jsx';
 
 import { API_KEY, APP_NAME, DEFAULT_P2P_ACCESS_MODE, FORWARDED_PREVIEW_LENGTH, LOGGING_ENABLED,
-  MEDIA_BREAKPOINT, RECEIVED_DELAY } from '../config.js';
+         MEDIA_BREAKPOINT, RECEIVED_DELAY, HEADER_BREAKPOINT } from '../config.js';
 import { PACKAGE_VERSION } from '../version.js';
 import { base64ReEncode, makeImageUrl } from '../lib/blob-helpers.js';
 import { detectServerAddress, isLocalHost, isSecureConnection } from '../lib/host-name.js';
 import LocalStorageUtil from '../lib/local-storage.js';
 import HashNavigation from '../lib/navigation.js';
-import { secondsToTime } from '../lib/strformat.js'
+import { secondsToTime } from '../lib/strformat.js';
 import { updateFavicon } from '../lib/utils.js';
 
-// Sound to play on message received.
-const POP_SOUND = new Audio('audio/msg.mp3');
+import HeaderMenu from './header-menu-view.jsx';
+import DashboardMenu from './dashboard-menu-view.jsx';
+import {ErrorBoundary} from "react-error-boundary";
+import ErrorView from "./errorView.jsx";
 
 const messages = defineMessages({
   reconnect_countdown: {
@@ -82,6 +85,7 @@ class TinodeWeb extends React.Component {
     this.handleVisibilityEvent = this.handleVisibilityEvent.bind(this);
     this.handleError = this.handleError.bind(this);
     this.handleLoginRequest = this.handleLoginRequest.bind(this);
+    this.handleAutoLogin = this.handleAutoLogin.bind(this);
     this.handlePersistenceChange = this.handlePersistenceChange.bind(this);
     this.handleConnected = this.handleConnected.bind(this);
     this.handleAutoreconnectIteration = this.handleAutoreconnectIteration.bind(this);
@@ -106,11 +110,9 @@ class TinodeWeb extends React.Component {
     this.handleUpdatePasswordRequest = this.handleUpdatePasswordRequest.bind(this);
     this.handleUpdateAccountTagsRequest = this.handleUpdateAccountTagsRequest.bind(this);
     this.handleToggleIncognitoMode = this.handleToggleIncognitoMode.bind(this);
-    this.handleSettings = this.handleSettings.bind(this);
     this.handleGlobalSettings = this.handleGlobalSettings.bind(this);
     this.handleShowArchive = this.handleShowArchive.bind(this);
     this.handleShowBlocked = this.handleShowBlocked.bind(this);
-    this.handleToggleMessageSounds = this.handleToggleMessageSounds.bind(this);
     this.handleCredAdd = this.handleCredAdd.bind(this);
     this.handleCredDelete = this.handleCredDelete.bind(this);
     this.handleCredConfirm = this.handleCredConfirm.bind(this);
@@ -146,12 +148,13 @@ class TinodeWeb extends React.Component {
     this.handleHideForwardDialog = this.handleHideForwardDialog.bind(this);
 
     this.sendMessageToTopic = this.sendMessageToTopic.bind(this);
+    this.TinodeApp = this.TinodeApp.bind(this);
   }
 
   getBlankState() {
     const settings = LocalStorageUtil.getObject('settings') || {};
     const persist = !!LocalStorageUtil.getObject('keep-logged-in');
-
+    const { url } = window.drupalSettings.tinode;
     return {
       connected: false,
       // Connected and subscribed to 'me'
@@ -159,10 +162,10 @@ class TinodeWeb extends React.Component {
       // Try to re-login on new connection.
       autoLogin: false,
       transport: settings.transport || null,
-      serverAddress: settings.serverAddress || detectServerAddress(),
+      serverAddress: url,
       serverVersion: "no connection",
       // "On" is the default, so saving the "off" state.
-      messageSounds: !settings.messageSoundsOff,
+      messageSounds: false,
       incognitoMode: false,
       // Persistent request to enable alerts.
       desktopAlerts: persist && !!settings.desktopAlerts,
@@ -229,7 +232,10 @@ class TinodeWeb extends React.Component {
     window.addEventListener('resize', this.handleResize);
     window.addEventListener('online', (e) => { this.handleOnline(true); });
     window.addEventListener('offline', (e) => { this.handleOnline(false); });
-    window.addEventListener('hashchange', this.handleHashRoute);
+    if(this.state.transport === 'lp') {
+      // resets to 'ws' always
+      this.handleGlobalSettings({transport: 'ws', serverAddress: this.state.serverAddress});
+    }
 
     // Process background notifications from the service worker.
     if (typeof BroadcastChannel == 'function') {
@@ -241,7 +247,8 @@ class TinodeWeb extends React.Component {
     }
 
     // Window/tab visible or invisible for pausing timers.
-    document.addEventListener('visibilitychange', this.handleVisibilityEvent);
+    // TODO: Conflicts with easyfind loading
+    // document.addEventListener('visibilitychange', this.handleVisibilityEvent);
 
     this.setState({
       viewportWidth: document.documentElement.clientWidth,
@@ -267,7 +274,38 @@ class TinodeWeb extends React.Component {
         });
       }
 
-      // Parse and save the hash navigation params.
+      this.tinode.connect().then(() => {
+        this.handleAutoLogin();
+      },
+        // when no 'ws' transport changes to 'lp'
+        (error) => {
+          if(error.target?.binaryType === 'blob'){
+            this.handleGlobalSettings({transport: 'lp', serverAddress: this.state.serverAddress});
+            window.location.reload();
+          }
+
+        }
+      );
+      if (window.location.hash !== ''){
+        this.handleTopicSelected(window.location.hash)}      
+
+      if (window.location.search && window.location.search.includes('filter')){
+        this.handleHideMessagesView();
+      }
+
+      if (window.location.search && window.location.search.includes('chat')){
+        // this.resetContactList();
+        const params = new Proxy(new URLSearchParams(window.location.search), {
+          get: (searchParams, prop) => searchParams.get(prop),
+        });
+        let value = params.chat;
+        const newPath = `${window.location.origin}${window.location.pathname}#/${value}`;
+        HashNavigation.navigateTo(newPath, this.props.navigate, true);
+        window.localStorage.setItem('newestChat', value);
+        window.localStorage.setItem('lastTopic', value);
+        this.setState({mobilePanel: 'topic-view'});
+      }
+            // Parse and save the hash navigation params.
       const parsedNav = HashNavigation.parseUrlHash(window.location.hash);
 
       // Read contacts from cache.
@@ -287,29 +325,34 @@ class TinodeWeb extends React.Component {
       }
 
       // Maybe navigate to home screen.
-      if (!['cred', 'reset', 'register'].includes(parsedNav.path[0])) {
+      if (!['cred', 'reset', 'register'].includes(parsedNav?.path[0])) {
         // Save possible topic name.
-        this.setState({requestedTopic: parsedNav.path[1]});
-        HashNavigation.navigateTo('');
+        this.setState({requestedTopic: parsedNav?.path[1]});
+        //HashNavigation.navigateTo('', this.props.navigate);
       }
 
       this.readTimer = null;
       this.readTimerCallback = null;
 
-      this.handleHashRoute();
-    });
+    }).then(() => this.handleHashRoute());
   }
 
   componentWillUnmount() {
     window.removeEventListener('resize', this.handleResize);
-    window.removeEventListener('hashchange', this.handleHashRoute);
     document.removeEventListener('visibilitychange', this.handleVisibilityEvent);
+  }
+
+  componentDidUpdate(prevProps) {
+    if (this.props.location.hash !== prevProps.location.hash) {
+      this.handleHashRoute();
+    }
   }
 
   // Setup transport (usually websocket) and server address. This will terminate connection with the server.
   static tnSetup(serverAddress, transport, locale, persistentCache, onSetupCompleted) {
     const tinode = new Tinode({appName: APP_NAME, host: serverAddress, apiKey: API_KEY, transport: transport,
-      secure: isSecureConnection(), persist: persistentCache}, onSetupCompleted);
+                               //TODO if no issues due to persistence being false, will need to clean up all related to `persist`
+      secure: isSecureConnection(), persist: false }, onSetupCompleted);
     tinode.setHumanLanguage(locale);
     tinode.enableLogging(LOGGING_ENABLED, true);
     return tinode;
@@ -323,7 +366,6 @@ class TinodeWeb extends React.Component {
   initFCMessaging() {
     const {formatMessage, locale} = this.props.intl;
     const onError = (msg, err) => {
-      console.error(msg, err);
       this.handleError(formatMessage(messages.push_init_failed), 'err');
       this.setState({desktopAlertsEnabled: false, firebaseToken: null});
       LocalStorageUtil.updateObject('settings', {desktopAlerts: false});
@@ -398,6 +440,10 @@ class TinodeWeb extends React.Component {
 
   handleResize() {
     const mobile = document.documentElement.clientWidth <= MEDIA_BREAKPOINT;
+    const isAndroid = /android/i.test(navigator.userAgent);
+
+    if (isAndroid && mobile) return;
+
     this.setState({
       viewportWidth: document.documentElement.clientWidth,
       viewportHeight: document.documentElement.clientHeight
@@ -430,7 +476,10 @@ class TinodeWeb extends React.Component {
   // Handle for hashchange event: display appropriate panels.
   handleHashRoute() {
     const hash = HashNavigation.parseUrlHash(window.location.hash);
-    if (hash.path && hash.path.length > 0) {
+    if (hash.length === 0) {
+      return;
+    }
+    if (hash?.path && hash?.path.length > 0) {
       // Left-side panel selector.
       if (['register','settings','edit','notif','security','support','general','crop',
           'cred','reset','newtpk','archive','blocked','contacts',''].includes(hash.path[0])) {
@@ -450,11 +499,12 @@ class TinodeWeb extends React.Component {
           topicSelected: topicName,
           topicSelectedAcs: this.tinode.getTopicAccessMode(topicName)
         });
+
       }
     } else {
-      // Empty hashpath
+          // Empty hashpath
       this.setState({sidePanelSelected: '', topicSelected: null});
-    }
+    };
 
     // Save validation credentials, if available.
     if (hash.params.method) {
@@ -463,7 +513,6 @@ class TinodeWeb extends React.Component {
     if (hash.params.code) {
       this.setState({ credCode: hash.params.code });
     }
-
     // Additional parameters of panels.
     this.setState({
       infoPanel: hash.params.info,
@@ -477,8 +526,32 @@ class TinodeWeb extends React.Component {
       clearInterval(this.reconnectCountdown);
       this.tinode.reconnect();
     } else {
-      this.handleError(this.props.intl.formatMessage(messages.no_connection), 'warn');
-    }
+
+      let elapsed;
+      let timer = setTimeout(function () {
+          elapsed = true;
+        }, 5000);
+      const {handleError, props } = this;
+      function resetTimer() {
+        if (!elapsed) {
+          clearTimeout(timer);
+        }
+        elapsed = false;
+        timer = setTimeout(function () {
+          // !window.navigator.onLine checks the online test, TODO is there another case that fires this error?
+          !window.navigator.onLine && warn(handleError, props.intl);
+          elapsed = true;
+        }, 3000);
+      };
+
+      function warn(handler, intl) {
+        handler(intl.formatMessage(messages.no_connection), 'warn');
+        resetTimer();
+      };
+
+      resetTimer();
+
+    };
     this.setState({liveConnection: online});
   }
 
@@ -490,6 +563,26 @@ class TinodeWeb extends React.Component {
     this.setState({errorText: err, errorLevel: level, errorAction: action, errorActionText: actionText});
   }
 
+
+  // the automatic authentication.
+  handleAutoLogin() {
+    if(!this.tinode.isConnected()){
+      this.tinode.connect();}
+      const { access_token, mail } = window.drupalSettings.tinode;
+    if (!window.drupalSettings.tinode) {
+      throw Object.assign( new Error(
+        'no access token present, or no drupalSettings object',
+        {data:
+         {drupalSettings: window.drupalSettings
+         }}
+      ));
+    };
+    try {
+        this.doLogin( 'basic', access_token, mail);
+    } catch (e) {
+      console.error(e);
+    };
+  }
   // User clicked Login button in the side panel.
   handleLoginRequest(login, password) {
     this.setState({
@@ -597,10 +690,39 @@ class TinodeWeb extends React.Component {
     });
   }
 
+
   doLogin(login, password, cred) {
+    if (login === 'basic') {
+      this.tinode.login('token', password )
+        .then(resp => {
+          this.handleLoginSuccessful()},
+              (error) =>{
+              // hotjar event
+                if (password){
+                window.hj && window.hj('event', 'Bad login token')
+                throw Object.assign( new Error(
+                  `login unsuccessful check token`,
+                  {data: {
+                    token: password
+                  }}
+                ));
+                } else {
+                 window.hj && window.hj('event', 'No token')
+                throw Object.assign( new Error(
+                  `login unsuccessful value of token is not defined or null`,
+                  {data: {
+                    token: password
+                  }}
+                ));
+                }
+              }
+             ).catch((err) => console.error(err));
+      return;
+    }
+
     if (this.tinode.isAuthenticated()) {
       // Already logged in. Go to default screen.
-      HashNavigation.navigateTo('');
+      HashNavigation.navigateTo('', this.props.navigate);
       return;
     }
     // Sanitize and package credentail.
@@ -640,12 +762,12 @@ class TinodeWeb extends React.Component {
         if (token) {
           this.handleLogout();
         }
-        HashNavigation.navigateTo('');
+        HashNavigation.navigateTo('', this.props.navigate);
       });
     } else {
       // No login credentials provided.
       // Make sure we are on the login page.
-      HashNavigation.navigateTo('');
+      HashNavigation.navigateTo('', this.props.navigate);
       this.setState({loginDisabled: false});
     }
   }
@@ -654,7 +776,7 @@ class TinodeWeb extends React.Component {
     const parsed = HashNavigation.parseUrlHash(window.location.hash);
     parsed.path[0] = 'cred';
     parsed.params['method'] = params.cred[0];
-    HashNavigation.navigateTo(HashNavigation.composeUrlHash(parsed.path, parsed.params));
+    HashNavigation.navigateTo(HashNavigation.composeUrlHash(parsed.path, parsed.params), this.props.navigate);
   }
 
   handleLoginSuccessful() {
@@ -682,24 +804,26 @@ class TinodeWeb extends React.Component {
     // Subscribe, fetch topic desc, the list of subscriptions. Messages are not fetched.
     me.subscribe(
       me.startMetaQuery().
-        withLaterSub().
-        withDesc().
-        withTags().
-        withCred().
-        build()
-      ).catch((err) => {
-        this.tinode.disconnect();
-        localStorage.removeItem('auth-token');
-        this.handleError(err.message, 'err');
-        HashNavigation.navigateTo('');
-      }).finally(() => {
-        this.setState({loadSpinnerVisible: false});
-      });
-    let urlHash = HashNavigation.setUrlSidePanel(window.location.hash, 'contacts');
+         withLaterSub().
+         withDesc().
+         withTags().
+         withCred().
+         build()
+    ).catch((err) => {
+      this.tinode.disconnect();
+      localStorage.removeItem('auth-token');
+      this.handleError(err.message, 'err');
+      HashNavigation.navigateTo('', this.props.navigate);
+    }).finally(() => {
+      this.setState({loadSpinnerVisible: false});
+    });
+    let urlHash = HashNavigation.setUrlSidePanel(window.location.hash, '');
     if (goToTopic) {
       urlHash = HashNavigation.setUrlTopic(urlHash, goToTopic);
     }
-    HashNavigation.navigateTo(urlHash);
+    if (window.location.pathname.includes("dashboard")) {
+      HashNavigation.navigateTo(urlHash, this.props.navigate);
+    }
   }
 
   tnMeMetaDesc(desc) {
@@ -739,17 +863,10 @@ class TinodeWeb extends React.Component {
     } else if (what == 'read') {
       this.resetContactList();
     } else if (what == 'msg') {
-      // Check if the topic is archived. If so, don't play a sound.
       const topic = this.tinode.getTopic(cont.topic);
       const archived = topic && topic.isArchived();
 
       // New message received. Maybe the message is from the current user, then unread is 0.
-      if (cont.unread > 0 && this.state.messageSounds && !archived) {
-        // Skip update if the topic is currently open, otherwise the badge will annoyingly flash.
-        if (document.hidden || this.state.topicSelected != cont.topic) {
-          POP_SOUND.play();
-        }
-      }
       // Reorder contact list to use possibly updated 'touched'.
       this.resetContactList();
     } else if (what == 'recv') {
@@ -822,6 +939,7 @@ class TinodeWeb extends React.Component {
     }
 
     this.tinode.getMeTopic().contacts((c) => {
+
       if (!c.topic && !c.user) {
         // Contacts expect c.topic to be set.
         c.topic = c.name;
@@ -863,7 +981,7 @@ class TinodeWeb extends React.Component {
     if (fnd.isSubscribed()) {
       this.tnFndSubsUpdated();
     } else {
-      fnd.subscribe(fnd.startMetaQuery().withSub().build()).catch((err) => {
+      fnd.subscribe(fnd.startMetaQuery().withSub().withTags().build()).catch((err) => {
         this.handleError(err.message, 'err');
       });
     }
@@ -887,7 +1005,7 @@ class TinodeWeb extends React.Component {
   handleSearchContacts(query) {
     const fnd = this.tinode.getFndTopic();
     fnd.setMeta({desc: {public: query}}).then((ctrl) => {
-      return fnd.getMeta(fnd.startMetaQuery().withSub().build());
+      return fnd.getMeta(fnd.startMetaQuery().withTags().withSub().build());
     }).catch((err) => {
       this.handleError(err.message, 'err');
     });
@@ -895,7 +1013,11 @@ class TinodeWeb extends React.Component {
 
   // User clicked on a topic in the side panel or deleted a topic.
   handleTopicSelected(topicName) {
-    // Clear newTopicParams after use.
+    if (topicName === 'favorites' || topicName === 'easyfind' || topicName === 'selected') {
+      this.setState({mobilePanel: 'topic-view' })
+      return;
+    }
+ // Clear newTopicParams after use.
     if (this.state.newTopicParams && this.state.newTopicParams._topicName != topicName) {
       this.setState({
         newTopicParams: null
@@ -903,22 +1025,27 @@ class TinodeWeb extends React.Component {
     }
 
     if (topicName) {
+
       this.setState({
         errorText: '',
         errorLevel: null,
         mobilePanel: 'topic-view',
-        infoPanel: undefined
+        infoPanel: undefined,
       });
       // Different topic selected.
       if (this.state.topicSelected != topicName) {
+
+        // setting the scroll position for it not to reset on topic change
+        window.localStorage.setItem("contactsScrollPosition", document.querySelector(".scrollable-panel")?.scrollTop);
         this.setState({
           topicSelectedOnline: this.tinode.isTopicOnline(topicName),
           topicSelectedAcs: this.tinode.getTopicAccessMode(topicName),
           forwardMessage: null
         });
-        HashNavigation.navigateTo(HashNavigation.setUrlTopic('', topicName));
+        HashNavigation.navigateTo(HashNavigation.setUrlTopic('', topicName), this.props.navigate);
       }
     } else {
+
       // Currently selected contact deleted
       this.setState({
         errorText: '',
@@ -930,7 +1057,7 @@ class TinodeWeb extends React.Component {
         forwardMessage: null
       });
 
-      HashNavigation.navigateTo(HashNavigation.setUrlTopic('', null));
+      HashNavigation.navigateTo(HashNavigation.setUrlTopic('', null), this.props.navigate);
     }
   }
 
@@ -939,7 +1066,6 @@ class TinodeWeb extends React.Component {
     this.setState({
       mobilePanel: 'sidepanel'
     });
-    HashNavigation.navigateTo(HashNavigation.setUrlTopic(window.location.hash, null));
   }
 
   // User is sending a message, either plain text or a drafty object, possibly
@@ -1039,7 +1165,7 @@ class TinodeWeb extends React.Component {
   handleNewAccount() {
     this.handleError();
 
-    HashNavigation.navigateTo(HashNavigation.setUrlSidePanel(window.location.hash, 'register'));
+    HashNavigation.navigateTo(HashNavigation.setUrlSidePanel(window.location.hash, 'register'), this.props.navigate);
   }
 
   // Actual registration of a new account.
@@ -1082,17 +1208,9 @@ class TinodeWeb extends React.Component {
       });
   }
 
-  // User chose Settings menu item.
-  handleSettings() {
-    this.handleError();
-
-    HashNavigation.navigateTo(HashNavigation.setUrlSidePanel(window.location.hash,
-      this.state.myUserId ? 'edit' : 'settings'));
-  }
-
   // User updated global parameters.
   handleGlobalSettings(settings) {
-    const serverAddress = settings.serverAddress || this.state.serverAddress;
+    const serverAddress = this.state.serverAddress;
     const transport = settings.transport || this.state.transport;
     if (this.tinode) {
       this.tinode.clearStorage();
@@ -1114,19 +1232,19 @@ class TinodeWeb extends React.Component {
       transport: transport
     });
 
-    HashNavigation.navigateTo(HashNavigation.setUrlSidePanel(window.location.hash, ''));
+    HashNavigation.navigateTo(HashNavigation.setUrlSidePanel(window.location.hash, ''), this.props.navigate);
   }
 
   // User chose 'Archived chats'.
   handleShowArchive() {
     HashNavigation.navigateTo(HashNavigation.setUrlSidePanel(window.location.hash,
-      this.state.myUserId ? 'archive' : ''));
+      this.state.myUserId ? 'archive' : ''), this.props.navigate);
   }
 
   // User viewes 'Blocked chats'.
   handleShowBlocked() {
     HashNavigation.navigateTo(HashNavigation.setUrlSidePanel(window.location.hash,
-      this.state.myUserId ? 'blocked' : ''));
+      this.state.myUserId ? 'blocked' : ''), this.props.navigate);
   }
 
   toggleFCMToken(enabled) {
@@ -1154,13 +1272,6 @@ class TinodeWeb extends React.Component {
       this.setState({desktopAlerts: false, firebaseToken: null});
       LocalStorageUtil.updateObject('settings', {desktopAlerts: false});
     }
-  }
-
-  handleToggleMessageSounds(enabled) {
-    this.setState({messageSounds: enabled});
-    LocalStorageUtil.updateObject('settings', {
-      messageSoundsOff: !enabled
-    });
   }
 
   handleCredAdd(method, value) {
@@ -1202,18 +1313,18 @@ class TinodeWeb extends React.Component {
       delete parsed.params.scheme;
       delete parsed.params.token;
     }
-    HashNavigation.navigateTo(HashNavigation.composeUrlHash(parsed.path, parsed.params));
+    HashNavigation.navigateTo(HashNavigation.composeUrlHash(parsed.path, parsed.params), this.props.navigate);
     this.setState({errorText: '', errorLevel: null});
   }
 
   // Sidepanel navigator. No need to bind to 'this'.
   basicNavigator(hash) {
-    HashNavigation.navigateTo(HashNavigation.setUrlSidePanel(window.location.hash, hash));
+    HashNavigation.navigateTo(HashNavigation.setUrlSidePanel(window.location.hash, hash), this.props.navigate);
   }
 
   // Topic info navigator. No need to bind to 'this'.
   infoNavigator(hash) {
-    HashNavigation.navigateTo(HashNavigation.setUrlInfoPanel(window.location.hash, hash));
+    HashNavigation.navigateTo(HashNavigation.setUrlInfoPanel(window.location.hash, hash), this.props.navigate);
   }
 
   // Request to start a topic, new or selected from search results, or "by ID".
@@ -1248,7 +1359,7 @@ class TinodeWeb extends React.Component {
       // Update the name of the selected topic first so the navigator doen't clear
       // the state.
       this.setState({topicSelected: newName}, () => {
-        HashNavigation.navigateTo(HashNavigation.setUrlTopic('', newName));
+        HashNavigation.navigateTo(HashNavigation.setUrlTopic('', newName), this.props.navigate);
       });
     }
   }
@@ -1329,11 +1440,11 @@ class TinodeWeb extends React.Component {
 
   handleLogout() {
     updateFavicon(0);
-
     // Remove stored data.
     localStorage.removeItem('auth-token');
     localStorage.removeItem('firebase-token');
     localStorage.removeItem('settings');
+    localStorage.removeItem('newestChat');
     if (this.state.firebaseToken) {
       firebaseDelToken(this.fcm);
     }
@@ -1346,7 +1457,7 @@ class TinodeWeb extends React.Component {
       this.tinode.onDisconnect = undefined;
       this.tinode.disconnect();
     } else {
-      cleared = Promose.resolve();
+      cleared = Promise.resolve();
     }
     this.setState(this.getBlankState());
 
@@ -1356,7 +1467,7 @@ class TinodeWeb extends React.Component {
           this.tinode.onConnect = this.handleConnected;
           this.tinode.onDisconnect = this.handleDisconnect;
           this.tinode.onAutoreconnectIteration = this.handleAutoreconnectIteration;
-          HashNavigation.navigateTo('');
+          HashNavigation.navigateTo('', this.props.navigate);
         })
     });
   }
@@ -1376,7 +1487,7 @@ class TinodeWeb extends React.Component {
     // Request to hard-delete topic.
     topic.delTopic(true).then((ctrl) => {
       // Hide MessagesView and InfoView panels.
-      HashNavigation.navigateTo(HashNavigation.setUrlTopic(window.location.hash, ''));
+      HashNavigation.navigateTo(HashNavigation.setUrlTopic(window.location.hash, ''), this.props.navigate);
     }).catch((err) => {
       this.handleError(err.message, 'err');
     });
@@ -1402,7 +1513,7 @@ class TinodeWeb extends React.Component {
 
     topic.leave(true).then((ctrl) => {
       // Hide MessagesView and InfoView panels.
-      HashNavigation.navigateTo(HashNavigation.setUrlTopic(window.location.hash, ''));
+      HashNavigation.navigateTo(HashNavigation.setUrlTopic(window.location.hash, ''), this.props.navigate);
     }).catch((err) => {
       this.handleError(err.message, 'err');
     });
@@ -1416,7 +1527,7 @@ class TinodeWeb extends React.Component {
 
     topic.updateMode(null, '-JP').then(_ => {
       // Hide MessagesView and InfoView panels.
-      HashNavigation.navigateTo(HashNavigation.setUrlTopic(window.location.hash, ''));
+      HashNavigation.navigateTo(HashNavigation.setUrlTopic(window.location.hash, ''), this.props.navigate);
     }).catch((err) => {
       this.handleError(err.message, 'err');
     });
@@ -1434,7 +1545,7 @@ class TinodeWeb extends React.Component {
     // Remove J and P permissions.
     topic.updateMode(null, '-JP').then((ctrl) => {
       // Hide MessagesView and InfoView panels.
-      HashNavigation.navigateTo(HashNavigation.setUrlTopic(window.location.hash, ''));
+      HashNavigation.navigateTo(HashNavigation.setUrlTopic(window.location.hash, ''), this.props.navigate);
     }).catch((err) => {
       this.handleError(err.message, 'err');
     });
@@ -1476,6 +1587,7 @@ class TinodeWeb extends React.Component {
 
     if (topic._deleted) {
       return [
+        'member_pin',
         'topic_delete'
       ];
     }
@@ -1495,15 +1607,12 @@ class TinodeWeb extends React.Component {
     }
 
     return [
-      subscribed ? {
-        title: this.props.intl.formatMessage(messages.menu_item_info),
-        handler: this.handleShowInfoView
-      } : null,
-      subscribed ? 'messages_clear' : null,
+           subscribed ? 'messages_clear' : null,
       subscribed && deleter ? 'messages_clear_hard' : null,
       muted ? (blocked ? null : 'topic_unmute') : 'topic_mute',
       self_blocked ? 'topic_unblock' : 'topic_block',
       archived ? 'topic_restore' : 'topic_archive',
+      'member_pin',
       'topic_delete'
     ];
   }
@@ -1551,7 +1660,7 @@ class TinodeWeb extends React.Component {
   }
 
   handleShowInfoView() {
-    HashNavigation.navigateTo(HashNavigation.addUrlParam(window.location.hash, 'info', 'info'));
+    HashNavigation.navigateTo(HashNavigation.addUrlParam(window.location.hash, 'info', 'info'), this.props.navigate);
     this.setState({infoPanel: 'info'});
   }
 
@@ -1587,7 +1696,7 @@ class TinodeWeb extends React.Component {
       const me = this.tinode.getMeTopic();
       me.setMeta({cred: {meth: cred, resp: code}})
         .then(() => {
-          HashNavigation.navigateTo('');
+          HashNavigation.navigateTo('', this.props.navigate);
         })
         .catch((err) => {
           this.handleError(err.message, 'err');
@@ -1620,7 +1729,7 @@ class TinodeWeb extends React.Component {
           return this.tinode.updateAccountBasic(null, null, newPassword, {token: token});
         })
         .then(() => {
-          HashNavigation.navigateTo('');
+          HashNavigation.navigateTo('', this.props.navigate);
         })
         .catch((err) => {
           // Socket error
@@ -1629,9 +1738,17 @@ class TinodeWeb extends React.Component {
     }
   }
 
-  render() {
+  TinodeApp() {
     return (
-      <div id="app-container" ref={this.selfRef}>
+      <>
+        <HeaderMenu
+               chatList={this.state.chatList}
+               resetContactList={this.resetContactList}
+               handleTopicSelected={this.handleTopicSelected}
+               smallScreen={window.innerWidth < HEADER_BREAKPOINT}
+               mode="full"
+                                        />
+        <div id="app-container" ref={this.selfRef}>
         {this.state.contextMenuVisible ?
           <ContextMenu
             tinode={this.tinode}
@@ -1657,6 +1774,7 @@ class TinodeWeb extends React.Component {
             contacts={this.state.chatList}
             topicSelected={this.state.topicSelected}
             myUserId={this.state.myUserId}
+            navigate={this.props.navigate}
 
             hide={this.handleHideForwardDialog}
             onInitFind={this.tnInitFind}
@@ -1676,7 +1794,9 @@ class TinodeWeb extends React.Component {
           onConfirm={() => { this.setState({alertVisible: false}); this.state.alertParams.onConfirm(); }}
           confirm={this.state.alertParams.confirm}
           />
+
         <SidepanelView
+
           tinode={this.tinode}
           connected={this.state.connected}
           displayMobile={this.state.displayMobile}
@@ -1690,6 +1810,7 @@ class TinodeWeb extends React.Component {
           myUserId={this.state.myUserId}
           loginDisabled={this.state.loginDisabled}
           loadSpinnerVisible={this.state.loadSpinnerVisible}
+          navigate={this.props.navigate}
 
           errorText={this.state.errorText}
           errorLevel={this.state.errorLevel}
@@ -1702,7 +1823,6 @@ class TinodeWeb extends React.Component {
           credCode={this.state.credCode}
 
           transport={this.state.transport}
-          messageSounds={this.state.messageSounds}
           desktopAlerts={this.state.desktopAlerts}
           desktopAlertsEnabled={this.state.desktopAlertsEnabled}
           incognitoMode={this.state.incognitoMode}
@@ -1711,16 +1831,14 @@ class TinodeWeb extends React.Component {
 
           onGlobalSettings={this.handleGlobalSettings}
           onSignUp={this.handleNewAccount}
-          onSettings={this.handleSettings}
           onNavigate={this.basicNavigator}
-          onLoginRequest={this.handleLoginRequest}
+          onLoginRequest={this.handleAutoLogin}
           onPersistenceChange={this.handlePersistenceChange}
           onCreateAccount={this.handleNewAccountRequest}
           onUpdateAccountDesc={this.handleTopicUpdateRequest}
           onUpdatePassword={this.handleUpdatePasswordRequest}
           onUpdateAccountTags={this.handleUpdateAccountTagsRequest}
           onTogglePushNotifications={this.toggleFCMToken}
-          onToggleMessageSounds={this.handleToggleMessageSounds}
           onToggleIncognitoMode={this.handleToggleIncognitoMode}
           onCredAdd={this.handleCredAdd}
           onCredDelete={this.handleCredDelete}
@@ -1742,9 +1860,9 @@ class TinodeWeb extends React.Component {
           searchResults={this.state.searchResults}
           onSearchContacts={this.handleSearchContacts}
 
-          showContextMenu={this.handleShowContextMenu} />
+           showContextMenu={this.handleShowContextMenu} />
 
-        <MessagesView
+        <MainView
           tinode={this.tinode}
           connected={this.state.connected}
           ready={this.state.ready}
@@ -1763,9 +1881,11 @@ class TinodeWeb extends React.Component {
           serverAddress={this.state.serverAddress}
           applicationVisible={this.state.applicationVisible}
 
+          chatList={this.state.chatList}
           forwardMessage={this.state.forwardMessage}
           onCancelForwardMessage={this.handleHideForwardDialog}
 
+          onShowAlert={this.handleShowAlert}
           errorText={this.state.errorText}
           errorLevel={this.state.errorLevel}
           errorAction={this.state.errorAction}
@@ -1780,7 +1900,8 @@ class TinodeWeb extends React.Component {
           showContextMenu={this.handleShowContextMenu}
           onChangePermissions={this.handleChangePermissions}
           onNewChat={this.handleNewChatInvitation}
-          sendMessage={this.handleSendMessage} />
+          sendMessage={this.handleSendMessage}
+          onTopicSelected={this.handleTopicSelected}/>
 
         {this.state.infoPanel ?
           <InfoView
@@ -1791,6 +1912,7 @@ class TinodeWeb extends React.Component {
             searchableContacts={this.state.searchableContacts}
             myUserId={this.state.myUserId}
             panel={this.state.infoPanel}
+            navigate={this.props.navigate}
 
             errorText={this.state.errorText}
             errorLevel={this.state.errorLevel}
@@ -1819,7 +1941,15 @@ class TinodeWeb extends React.Component {
           null
         }
       </div>
+      </>
     );
+  }
+  render(){
+    return <div className="app-wrapper">
+      <ErrorBoundary FallbackComponent={ErrorView}>
+        {this.TinodeApp()}
+      </ErrorBoundary>
+    </div>;
   }
 };
 

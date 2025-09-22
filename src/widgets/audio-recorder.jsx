@@ -69,9 +69,8 @@ export default class AudioRecorder extends React.PureComponent {
     this.audioContext = null;
     this.audioInput = null;
     this.analyser = null;
-
+    this.enabled =  this.props.enabled;
     this.audioChunks = [];
-
     // Start recorder right away.
     try {
       navigator.mediaDevices.getUserMedia({audio: true, video: false}).then(this.initMediaRecording, this.props.onError);

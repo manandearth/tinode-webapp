@@ -464,6 +464,7 @@ class InfoView extends React.Component {
             myUserId={this.props.myUserId}
             contacts={this.props.searchableContacts}
             onCancel={this.handleBackNavigate}
+            navigate={this.props.navigate}
             onSubmit={this.handleMemberUpdateRequest} />
           :
         view == 'perm' && args.length > 0 ?

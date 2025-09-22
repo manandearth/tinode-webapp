@@ -23,10 +23,6 @@
     "defaultMessage": "Report Conversation",
     "description": "Flat button [Report Group]"
   },
-  "archived_contacts": {
-    "defaultMessage": "Archived contacts ({count})",
-    "description": "Label for archived chats"
-  },
   "badge_danger": {
     "defaultMessage": "Untrustworthy",
     "description": "Suspicious or untrustworthy account or topic badge"
@@ -155,10 +151,6 @@
     "defaultMessage": "Code does not match",
     "description": "Error message when the credential validation code is incorrect."
   },
-  "contacts_not_found": {
-    "defaultMessage": "You have no chats<br />¯∖_(ツ)_/¯",
-    "description": "HTML message shown in ContactList when no contacts are found"
-  },
   "contacts_not_found_short": {
     "defaultMessage": "No contacts match ''{query}''",
     "description": "Shown in ContactsView when search returned no results"
@@ -226,6 +218,10 @@
   "error_invalid_id": {
     "defaultMessage": "Invalid ID",
     "description": "Error message"
+  },
+  "female": {
+    "defaultMessage": "Female",
+    "description": "Female"
   },
   "file_attachment_too_large": {
     "defaultMessage": "The file size {size} exceeds the {limit} limit.",
@@ -297,10 +293,6 @@
   "label_incognito_mode": {
     "defaultMessage": "Incognito mode:",
     "description": "Label for incognito mode toggle"
-  },
-  "label_message_sound": {
-    "defaultMessage": "Message sound:",
-    "description": "Label for message sounds toggle"
   },
   "label_muting_topic": {
     "defaultMessage": "Muted:",
@@ -389,7 +381,7 @@
     "description": "Label for current user permissions"
   },
   "last_seen_timestamp": {
-    "defaultMessage": "Last seen",
+    "defaultMessage": "Last time connected",
     "description": "Label for the timestamp of when the user or topic was last online"
   },
   "leave_chat_warning": {
@@ -408,9 +400,24 @@
     "defaultMessage": "Terms of Service",
     "description": "Ancor text for terms of service link"
   },
+  "loading_headline": {
+  },
+  "loading_line_one": {
+    "defaultMessage": "If loading does not finish, this means no connection could be established between your account and our server."
+  },
+  "loading_line_three": {
+    "defaultMessage": "You can find more info in the <a>Help Center</a>"
+  },
+  "loading_line_two": {
+    "defaultMessage": "This could be the result of problems with your internet connection or be caused by your use of a VPN, Ad Blocker or particular firewall settings. Please check your connections and try again."
+  },
   "login_prompt": {
     "defaultMessage": "Login",
     "description": "Placeholer for username/login"
+  },
+  "male": {
+    "defaultMessage": "Male",
+    "description": "Male"
   },
   "menu_item_archive_topic": {
     "defaultMessage": "Archive",
@@ -456,6 +463,14 @@
     "defaultMessage": "Remove",
     "description": "Remove user from topic"
   },
+  "menu_item_member_pin": {
+    "defaultMessage": "Pin",
+    "description": "Add chat to pinned"
+  },
+  "menu_item_member_unpin": {
+    "defaultMessage": "Remove pin",
+    "description": "Unpin chat"
+  },
   "menu_item_mute": {
     "defaultMessage": "Mute",
     "description": "Turn off notifications"
@@ -493,7 +508,7 @@
     "description": "Message shown in topic without the read access"
   },
   "messaging_disabled_prompt": {
-    "defaultMessage": "Messaging disabled",
+    "defaultMessage": "Please upgrade your account",
     "description": "Prompt in SendMessage in read-only topic"
   },
   "more_online_members": {
@@ -660,10 +675,6 @@
     "defaultMessage": "Support",
     "description": "Sidepanel title for AccSupportView."
   },
-  "sidepanel_title_account_settings": {
-    "defaultMessage": "Account Settings",
-    "description": "Sidepanel title for AccountSettingsView."
-  },
   "sidepanel_title_archive": {
     "defaultMessage": "Archived Chats",
     "description": "Sidepanel title for ContactsView-Archive."
@@ -692,10 +703,6 @@
     "defaultMessage": "Reset Password",
     "description": "Sidepanel title for PasswordResetView."
   },
-  "sidepanel_title_settings": {
-    "defaultMessage": "Settings",
-    "description": "Sidepanel title for SettingsView."
-  },
   "stay_logged_in": {
     "defaultMessage": "Stay logged in",
     "description": "Label for a checkbox"
@@ -707,10 +714,6 @@
   "tabtitle_group_by_id": {
     "defaultMessage": "by id",
     "description": "Tab title Find topic by ID"
-  },
-  "tabtitle_new_group": {
-    "defaultMessage": "new group",
-    "description": "Tab title New Group"
   },
   "tags_editor_no_tags": {
     "defaultMessage": "Add some tags",
@@ -779,5 +782,9 @@
   "validate_credential_action": {
     "defaultMessage": "confirm",
     "description": "Validate credentail call to action"
+  },
+  "you": {
+    "defaultMessage": "you",
+    "description": "you"
   }
 }

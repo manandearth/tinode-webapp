@@ -1,0 +1,17 @@
+.tinode-header-on {
+  color: unset;
+}
+.tinode-header-on-small {
+  position: absolute;
+  top: 25px;
+  right: 120px;
+  color: white;
+}
+.indicator-small {
+  right: 110px;
+  top: 20px;
+}
+.messenger-link {
+  cursor: pointer;
+  color: white;
+}

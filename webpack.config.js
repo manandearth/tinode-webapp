@@ -1,23 +1,58 @@
 const TerserPlugin = require('terser-webpack-plugin');
 const CopyPlugin = require('copy-webpack-plugin');
 const path = require('path');
+const webpack = require('webpack');
+const dotenv = require('dotenv');
 
 module.exports = (env, argv) => {
   const mode = argv.mode === 'production' ? 'prod' : 'dev';
+
+ // call dotenv and it will return an Object with a parsed key
+  const dotEnv = dotenv.config().parsed;
+
+  // reduce it to a nice object, the same as before
+  const envKeys = Object.keys(dotEnv).reduce((prev, next) => {
+    prev[`process.env.${next}`] = JSON.stringify(dotEnv[next]);
+    return prev;
+  }, {});
+
+
   return {
     entry: {
-      index: path.resolve(__dirname, 'src/index.js'),
+      index: path.resolve(__dirname, 'src/index.jsx'),
     },
     devtool: 'source-map',
     module: {
       rules: [
+                {
+          test: /\.m?js/,
+          resolve: {
+            fullySpecified: false,
+          },
+        },
         {
           test: /\.jsx?$/,
           use: [
             'babel-loader',
           ],
           exclude: /node_modules/,
+          resolve: {
+            fullySpecified: false,
+          },
         },
+        {
+          test: /\.css$/i,
+          use: ["style-loader", "css-loader"],
+        },
+        {
+          test: /\.less$/i,
+          use: [
+            // compiles Less to CSS
+            "style-loader",
+            "css-loader",
+            "less-loader",
+          ],
+        }
       ],
     },
     output: {
@@ -44,7 +79,7 @@ module.exports = (env, argv) => {
             nameCache: null,
             ie8: false,
             keep_classnames: undefined,
-            keep_fnames: false,
+            keep_fnames: true,
             safari10: false,
           },
           extractComments: false,
@@ -56,6 +91,7 @@ module.exports = (env, argv) => {
       maxAssetSize: 360000
     },
     plugins: [
+      new webpack.DefinePlugin(envKeys),
       new CopyPlugin({
         patterns: [
           { from: `node_modules/tinode-sdk/umd/tinode.${mode}.js`, to: `tinode.${mode}.js` },
@@ -66,7 +102,6 @@ module.exports = (env, argv) => {
       'react': 'React',
       'react-dom': 'ReactDOM',
       'react-intl': 'ReactIntl',
-      'tinode-sdk': 'Tinode',
     },
   };
 }

@@ -1,4 +1,5 @@
 .DS_Store
 node_modules
-src/i18n/srci/
+src/i18n/
 webapp.code-workspace.code-workspace
+umd/

@@ -75,21 +75,20 @@ export default class Attachment extends React.Component {
       url = sanitizeUrl(this.props.downloadUrl);
       helperFunc = null;
     }
-    const downloadWidget = <><i className="material-icons">file_download</i> <FormattedMessage id="save_attachment"
-      defaultMessage="save" description="Call to save an attachment" /></>;
+    const downloadWidget = <><div className='message-icon message-icon--download'><i></i></div> <span><FormattedMessage id="save_attachment"
+    defaultMessage="save" description="Call to save an attachment" /></span></>;
     return (
       <div className="attachment">
-        <div><i className="material-icons big gray">insert_drive_file</i></div>
-        <div className="flex-column">
-          <div>{filename} {size}</div>
+        <div>
+          <div className='mb-2 flex gap-2'><div className='message-icon message-icon--file'><i></i></div>{filename} {size}</div>
           {this.props.uploading || this.state.downloader ?
             <FileProgress progress={this.props.uploading ? this.props.progress : this.state.progress}
               onCancel={this.handleCancel} />
             :
             <div>{url ?
-              <a href={url} download={this.props.filename} onClick={helperFunc}>{downloadWidget}</a>
+              <a className='underline message-file-download' href={url} download={this.props.filename} onClick={helperFunc}>{downloadWidget}</a>
               :
-              <span className="light-gray">{downloadWidget}</span>
+              <span className="message-file-download light-gray">{downloadWidget}</span>
             }</div>
           }
         </div>

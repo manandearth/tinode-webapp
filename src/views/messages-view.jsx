@@ -1,8 +1,8 @@
 // Panel with a chat.
 
 import React from 'react';
+import * as Sentry from '@sentry/react';
 import { FormattedMessage, defineMessages, injectIntl } from 'react-intl';
-
 import { Drafty, Tinode } from 'tinode-sdk';
 
 import ChatMessage from '../widgets/chat-message.jsx';
@@ -13,17 +13,24 @@ import GroupSubs from '../widgets/group-subs.jsx';
 import ImagePreview from '../widgets/image-preview.jsx';
 import Invitation from '../widgets/invitation.jsx';
 import LetterTile from '../widgets/letter-tile.jsx';
+import ProfileModal from '../widgets/profile-modal.jsx';
 import LoadSpinner from '../widgets/load-spinner.jsx';
-import LogoView from './logo-view.jsx';
 import MetaMessage from '../widgets/meta-message.jsx';
 import SendMessage from '../widgets/send-message.jsx';
-
+import Banner from '../widgets/upgrade-banner.jsx';
+import EmptyChat from '../views/empty-chat.jsx';
+import LoadingChat from '../views/loading-chat.jsx';
+import Pin from '../widgets/Pin.jsx';
+import Icebreakers from '../widgets/icebreakers.jsx';
+import { authorsList } from '../lib/utils.js';
+import { withRouter } from '../lib/withRouter.js';
 import { DEFAULT_P2P_ACCESS_MODE, IMAGE_PREVIEW_DIM, KEYPRESS_DELAY,
   MESSAGES_PAGE, MAX_EXTERN_ATTACHMENT_SIZE, MAX_IMAGE_DIM, MAX_INBAND_ATTACHMENT_SIZE,
   READ_DELAY, QUOTED_REPLY_LENGTH } from '../config.js';
 import { blobToBase64, fileToBase64, imageScaled, makeImageUrl } from '../lib/blob-helpers.js';
 import HashNavigation from '../lib/navigation.js';
 import { bytesToHumanSize, shortDateFormat } from '../lib/strformat.js';
+import * as api from '../api/api.js';
 
 // Run timer with this frequency (ms) for checking notification queue.
 const NOTIFICATION_EXEC_INTERVAL = 300;
@@ -38,7 +45,7 @@ const messages = defineMessages({
   },
   last_seen: {
     id: 'last_seen_timestamp',
-    defaultMessage: 'Last seen',
+    defaultMessage: 'Last time connected',
     description: 'Label for the timestamp of when the user or topic was last online'
   },
   not_found: {
@@ -61,6 +68,16 @@ const messages = defineMessages({
     defaultMessage: 'invalid content',
     description: 'Shown when the message is unreadable'
   },
+  male: {
+    id: 'male',
+    defaultMessage: 'Male',
+    description: 'Male'
+  },
+  female: {
+    id: 'female',
+    defaultMessage: 'Female',
+    description: 'Female'
+  }
 });
 
 // Checks if the access permissions are granted but not yet accepted.
@@ -84,6 +101,7 @@ class MessagesView extends React.Component {
   constructor(props) {
     super(props);
 
+    const {formatMessage} = props.intl;
     this.state = MessagesView.getDerivedStateFromProps(props, {});
 
     this.leave = this.leave.bind(this);
@@ -104,13 +122,15 @@ class MessagesView extends React.Component {
     this.handleImagePostview = this.handleImagePostview.bind(this);
     this.handleClosePreview = this.handleClosePreview.bind(this);
     this.handleFormResponse = this.handleFormResponse.bind(this);
+    this.handleRemoveChat = this.handleRemoveChat.bind(this);
     this.handleContextClick = this.handleContextClick.bind(this);
-    this.handleShowMessageContextMenu = this.handleShowMessageContextMenu.bind(this);
     this.handleNewChatAcceptance = this.handleNewChatAcceptance.bind(this);
     this.handleEnablePeer = this.handleEnablePeer.bind(this);
     this.handleAttachFile = this.handleAttachFile.bind(this);
     this.handleAttachImage = this.handleAttachImage.bind(this);
     this.handleCancelUpload = this.handleCancelUpload.bind(this);
+    this.handleNavigateToModal = this.handleNavigateToModal.bind(this);
+    this.inSelectedArray = this.inSelectedArray.bind(this);
     this.postReadNotification = this.postReadNotification.bind(this);
     this.clearNotificationQueue = this.clearNotificationQueue.bind(this);
     this.goToLatestMessage = this.goToLatestMessage.bind(this);
@@ -124,9 +144,18 @@ class MessagesView extends React.Component {
 
     this.readNotificationQueue = [];
     this.readNotificationTimer = null;
-  }
+    this.isFamily = window.drupalSettings.tinode.is_family;
+    this.icebreakers = window.drupalSettings.tinode.icebreakers;
+    this.isPremium = window.drupalSettings.tinode.is_premium;
+    this.inFavorites = this.props.profileInteractions?.[this.props.tinode.getTopic(this.state.topic)?.public?.druname]?.favorite;
+ const topic = this.props.tinode.getTopic(this.state.topic);
 
-  getOrCreateMessageRef(seqId) {
+    this.druname = this.props.tinode.getTopic(this.state.topic)?.public?.druname;
+    this.isSelected = window.localStorage.appState && JSON.parse(window.localStorage.appState).ownProfile?.selected;
+    this.selectedArray = window.localStorage.appState && JSON.parse(window.localStorage.appState).selected;
+
+  }
+    getOrCreateMessageRef(seqId) {
     if (this.chatMessageRefs.hasOwnProperty(seqId)) {
       return this.chatMessageRefs[seqId];
     }
@@ -136,8 +165,28 @@ class MessagesView extends React.Component {
   }
 
   componentDidMount() {
+    const profileId = this.props.tinode.getTopic(this.state?.topic)?.public?.druname;
+    this.setState( {inFavorites: this.props.profileInteractions?.[profileId]?.favorite});
     if (this.messagesScroller) {
       this.messagesScroller.addEventListener('scroll', this.handleScrollEvent);
+    }
+    if(window.location.hash === ''){
+      this.props.onHideMessagesView();
+    }
+    if (this.props.topic) {
+      this.reloadMessages();
+    }
+  }
+
+  reloadMessages() {
+    const topic = this.props.tinode.getTopic(this.state.topic); // This needs to be this.props.topic
+    if (topic && topic.isSubscribed()) {
+      topic.getMessagesPage(MESSAGES_PAGE).catch(err => {
+        console.error("Failed to reload messages", err);
+        Sentry.captureException(err);
+      });
+    } else if (topic) {
+      this.subscribe(topic);
     }
   }
 
@@ -152,7 +201,8 @@ class MessagesView extends React.Component {
 
   // Scroll last message into view on component update e.g. on message received
   // or vertical shrinking.
-  componentDidUpdate(prevProps, prevState) {
+  async componentDidUpdate(prevProps, prevState) {
+      const currentTopic = this.props.tinode ? this.props.tinode.getTopic(this.state.topic) : undefined;
     if (this.messagesScroller &&
       (prevState.topic != this.state.topic || prevState.messageCount != this.state.messageCount)) {
       // New message.
@@ -163,20 +213,41 @@ class MessagesView extends React.Component {
       }
     }
 
-    const topic = this.props.tinode ? this.props.tinode.getTopic(this.state.topic) : undefined;
+    const inFavorites = this.props.profileInteractions?.[currentTopic?.public?.druname]?.favorite;
+    const prevInFavorites = prevProps.profileInteractions?.[currentTopic?.public?.druname]?.favorite;
+    if (inFavorites !== prevInFavorites) {
+      this.setState( {inFavorites: inFavorites});
+    }
+
+    if (this.props.reloadMessagesTrigger !== prevProps.reloadMessagesTrigger) {
+      this.reloadMessages();
+    }
+
+
     if (this.state.topic != prevState.topic) {
       if (prevState.topic && !Tinode.isNewGroupTopicName(prevState.topic)) {
         this.leave(prevState.topic);
       }
 
-      if (topic) {
-        topic.onData = this.handleMessageUpdate;
-        topic.onAllMessagesReceived = this.handleAllMessagesReceived;
-        topic.onInfo = this.handleInfoReceipt;
-        topic.onMetaDesc = this.handleDescChange;
-        topic.onSubsUpdated = this.handleSubsUpdated;
-        topic.onPres = this.handleSubsUpdated;
+      if (currentTopic) {
+        this.setState( {inFavorites: inFavorites});
+        currentTopic.onData = this.handleMessageUpdate;
+        currentTopic.onAllMessagesReceived = this.handleAllMessagesReceived;
+        currentTopic.onInfo = this.handleInfoReceipt;
+        currentTopic.onMetaDesc = this.handleDescChange;
+        currentTopic.onSubsUpdated = this.handleSubsUpdated;
+        currentTopic.onPres = this.handleSubsUpdated;
+
+        const topic = this.props.tinode.getTopic(this.state.topic);
+        if(topic) {
+          this.setState({
+            druname: topic.public?.druname,
+            isSelected: window.localStorage.appState && JSON.parse(window.localStorage.appState).ownProfile?.selected,
+            selectedArray: window.localStorage.appState && JSON.parse(window.localStorage.appState).selected });
+        }
       }
+
+      this.reloadMessages();
     }
 
     if (!this.props.applicationVisible) {
@@ -187,12 +258,27 @@ class MessagesView extends React.Component {
       this.postReadNotification(0);
     }
 
-    if (topic && ((this.state.topic != prevState.topic) || !prevProps.ready)) {
+    if (currentTopic && ((this.state.topic !== prevState.topic) || !prevProps.ready)) {
       // Don't immediately subscribe to a new p2p topic, wait for the first message.
-      if (topic._new && topic.isP2PType()) {
-        topic.getMeta(topic.startMetaQuery().withDesc().build());
+      if (currentTopic._new && currentTopic.isP2PType()) {
+        try {
+        const response =
+              await currentTopic.getMeta(currentTopic.startMetaQuery().withTags().withDesc().build());
+          if(!response.ok)
+          {
+            throw Object.assign( new Error(
+              `Messages-view no topic response`,
+              {data: {
+                response: response
+              }}
+            ));
+          }
+        } catch(e){
+          Sentry.captureException(e);
+          console.warn("error calling topic");
+        }
       } else {
-        this.subscribe(topic);
+        this.subscribe(currentTopic);
       }
     }
   }
@@ -221,11 +307,12 @@ class MessagesView extends React.Component {
         peerMessagingDisabled: false,
         channel: false,
         reply: null,
-        showGoToLastButton: false
+        showGoToLastButton: false,
+        aupairSentMessage: false
       };
+
     } else if (nextProps.topic != prevState.topic) {
       const topic = nextProps.tinode.getTopic(nextProps.topic);
-
       nextState = {
         topic: nextProps.topic,
         docPreview: null,
@@ -235,7 +322,8 @@ class MessagesView extends React.Component {
         scrollPosition: 0,
         fetchingMessages: false,
         showGoToLastButton: false,
-        deleted: topic._deleted
+        deleted: topic._deleted,
+        aupairSentMessage: false
       };
 
       if (nextProps.forwardMessage) {
@@ -273,7 +361,6 @@ class MessagesView extends React.Component {
             avatar: null
           });
         }
-
         const peer = topic.p2pPeerDesc();
         if (peer) {
           Object.assign(nextState, {
@@ -300,6 +387,7 @@ class MessagesView extends React.Component {
           peerMessagingDisabled: false,
           channel: false
         });
+
       }
     }
 
@@ -339,7 +427,6 @@ class MessagesView extends React.Component {
     if (!nextProps.connected && prevState.onlineSubs && prevState.onlineSubs.length > 0) {
       nextState.onlineSubs = [];
     }
-
     return nextState;
   }
 
@@ -360,8 +447,6 @@ class MessagesView extends React.Component {
       if (this.state.isReader) {
         getQuery = getQuery.withLaterDel();
       }
-      // And show "loading" spinner.
-      this.setState({ fetchingMessages: true });
     }
 
     const setQuery = newTopic ? this.props.newTopicParams : undefined;
@@ -369,7 +454,7 @@ class MessagesView extends React.Component {
       .then((ctrl) => {
         if (ctrl.code == 303) {
           // Redirect to another topic requested.
-          HashNavigation.navigateTo(HashNavigation.setUrlTopic('', ctrl.params.topic));
+          HashNavigation.navigateTo(HashNavigation.setUrlTopic('', ctrl.params.topic), this.props.navigate);
           return;
         }
         if (this.state.topic != ctrl.topic) {
@@ -388,6 +473,7 @@ class MessagesView extends React.Component {
       })
       .catch((err) => {
         console.error("Failed subscription to", this.state.topic, err);
+        Sentry.captureException(err);
         this.props.onError(err.message, 'err');
         const blankState = MessagesView.getDerivedStateFromProps({}, {});
         blankState.title = this.props.intl.formatMessage(messages.not_found);
@@ -428,7 +514,7 @@ class MessagesView extends React.Component {
 
   // Get older messages and show/hide [go to latest message] button.
   handleScrollEvent(event) {
-    const pos = event.target.scrollHeight - event.target.scrollTop - event.target.offsetHeight;
+    const pos = event.target && event.target.scrollHeight - event.target.scrollTop - event.target.offsetHeight;
     this.setState({
       scrollPosition: pos,
       // Show [go to latest message] if far enough from bottom and scrolling down.
@@ -439,12 +525,15 @@ class MessagesView extends React.Component {
       return;
     }
 
-    if (event.target.scrollTop <= 0) {
+    if (event.target && event.target.scrollTop <= 0) {
       const topic = this.props.tinode.getTopic(this.state.topic);
       if (topic && topic.isSubscribed() && topic.msgHasMoreMessages()) {
         this.setState({fetchingMessages: true}, () => {
           topic.getMessagesPage(MESSAGES_PAGE)
-            .catch((err) => this.props.onError(err.message, 'err'))
+            .catch((err) => {
+              this.props.onError(err.message, 'err');
+              Sentry.captureException(err);
+            })
             .finally(() => this.setState({fetchingMessages: false}));
           });
       }
@@ -520,7 +609,8 @@ class MessagesView extends React.Component {
         if (seq >= 0) {
           const topic = this.props.tinode.getTopic(this.state.topic);
           if (topic) {
-            topic.noteRead(seq);
+            // Will not register messages as read if not premium
+            !this.isFamily || (this.isFamily && this.isPremium) && topic.noteRead(seq);
           }
         }
       }, NOTIFICATION_EXEC_INTERVAL);
@@ -578,7 +668,7 @@ class MessagesView extends React.Component {
     }
 
     clearTimeout(this.keyPressTimer)
-    this.setState({messageCount: topic.messageCount(), typingIndicator: false}, _ => {
+    this.setState({messageCount: topic?.messageCount(), typingIndicator: false}, _ => {
       // Scroll to the bottom if the message is added to the end of the message
       // list if already at the bottom, otherwise show [go to latest] button.
       // Implemented as a callback to be sure the scroll height has been updated.
@@ -642,6 +732,34 @@ class MessagesView extends React.Component {
     this.setState({ imagePostview: null, imagePreview: null, docPreview: null });
   }
 
+  handleRemoveChat() {
+    const topic = this.props.tinode ? this.props.tinode.getTopic(this.state.topic) : undefined;
+    if (!topic) {
+      console.warn("Topic or user not found: '" + topic.name );
+      return;
+    }
+    this.props.onShowAlert(
+      this.props.intl.formatMessage({
+    id: 'menu_item_delete_topic',
+    defaultMessage: 'Delete',
+    description: 'Delete entire topic'
+      }),//Title
+      this.props.intl.formatMessage({
+    id: 'topic_delete_warning',
+        defaultMessage: 'Are you sure you want to delete this conversation? It cannot be undone.',
+        description: 'Alert warning when deleting entire topic', //content
+      }),
+      () => { return topic.delTopic(true); },
+            null, // "OK"
+            true, // Show Reject button
+            null  // "Cancel"
+    )
+    // disabled this method, as the chat is already removed, and it throws errors
+    // topic.delSubscription(topic.name);
+    this.setState({reloadMessagesTrigger: Date.now()});
+  }
+
+
   handleFormResponse(action, text, data) {
     if (action == 'pub') {
       this.sendMessage(Drafty.attachJSON(Drafty.parse(text), data));
@@ -673,25 +791,6 @@ class MessagesView extends React.Component {
     this.props.showContextMenu({ topicName: this.state.topic, y: e.pageY, x: e.pageX });
   }
 
-  handleShowMessageContextMenu(params, messageSpecificMenuItems) {
-    if (params.userFrom == 'chan') {
-      params.userFrom = this.state.topic;
-      params.userName = this.state.title;
-    }
-    params.topicName = this.state.topic;
-    const menuItems = messageSpecificMenuItems || [];
-    const topic = this.props.tinode.getTopic(params.topicName);
-    if (topic) {
-      if (!topic.isChannelType()) {
-        menuItems.push('message_delete');
-      }
-      const acs = topic.getAccessMode();
-      if (acs && acs.isDeleter()) {
-        menuItems.push('message_delete_hard');
-      }
-    }
-    this.props.showContextMenu(params, menuItems);
-  }
 
   handleNewChatAcceptance(action) {
     this.props.onNewChat(this.state.topic, action);
@@ -763,7 +862,9 @@ class MessagesView extends React.Component {
       // Small enough to send inband.
       fileToBase64(file)
         .then(b64 => this.sendMessage(Drafty.attachFile(null, {mime: b64.mime, data: b64.bits, filename: b64.name})))
-        .catch(err => this.props.onError(err));
+        .catch(err => {this.props.onError(err)
+                       Sentry.captureException(err);
+                      });
     }
   }
 
@@ -829,6 +930,7 @@ class MessagesView extends React.Component {
             this.sendMessage(msg, uploadCompletionPromise, uploader);
         }).catch((err) => {
           this.props.onError(err, 'err');
+          Sentry.captureException(err);
         });
         return;
     }
@@ -870,6 +972,7 @@ class MessagesView extends React.Component {
         }});
       }).catch(err => {
         this.props.onError(err, 'err');
+          Sentry.captureException(err);
       });
   }
 
@@ -911,7 +1014,10 @@ class MessagesView extends React.Component {
             })
         }
       })
-      .catch(err => {this.props.onError(err)});;
+      .catch(err => {
+  Sentry.captureException(err);
+        this.props.onError(err);
+      });
   }
 
   handleCancelUpload(seq, uploader) {
@@ -922,6 +1028,23 @@ class MessagesView extends React.Component {
     }
     uploader.cancel();
   }
+
+    async savePagePosition() {
+    this.props.navigate(`${this.props.location.pathname}${this.props.location.hash}`, { replace: false });
+  }
+
+  inSelectedArray (id) {
+    return this.selectedArray.find(item => item.profile === String(id));
+  }
+  
+  handleNavigateToModal () {
+       if(!this.isSelected || (this.state.isSelected && this.inSelectedArray(this.state.druname))){
+      this.savePagePosition().then(() => {
+        this.props.openProfileModal(this.props.tinode.getTopic(this.state.topic).public.druname, `/messages${location.hash}`);
+      });
+    }
+  }
+
 
   // seq: seq ID of the source message
   // context: message content.
@@ -970,16 +1093,12 @@ class MessagesView extends React.Component {
 
   render() {
     const {formatMessage} = this.props.intl;
-
     let component;
+    let aupairSentMessage = false;
     if (this.props.hideSelf) {
       component = null;
     } else if (!this.state.topic) {
-      component = (
-        <LogoView
-          serverVersion={this.props.serverVersion}
-          serverAddress={this.props.serverAddress} />
-      );
+      component = !this.props.connected ?  <LoadingChat/> : <EmptyChat/>;
     } else {
       let component2;
       if (this.state.imagePreview) {
@@ -1013,8 +1132,8 @@ class MessagesView extends React.Component {
         );
       } else {
         const topic = this.props.tinode.getTopic(this.state.topic);
-        const isChannel = topic.isChannelType();
-        const groupTopic = topic.isGroupType() && !isChannel;
+        const isChannel = topic?.isChannelType();
+        const groupTopic = topic?.isGroupType() && !isChannel;
         const icon_badges = [];
         if (topic.trusted) {
           if (topic.trusted.verified) {
@@ -1028,12 +1147,21 @@ class MessagesView extends React.Component {
           }
         }
 
+
         const messageNodes = [];
+        const messageAuthors = [];
         let previousFrom = null;
         let prevDate = null;
         let chatBoxClass = null;
         const dateFmt = new Intl.DateTimeFormat(this.props.intl.locale);
+        const topicIsPremium = topic?.public?.is_pm || this.isFamily;
+        const icebreaker = (text) => text?.startsWith('_ap_') || text?.startsWith('_gf_');
+        const niIcebreaker = (text) => {
+          return icebreaker(text) && text.includes('ni');
+        };
+
         topic.messages((msg, prev, next, i) => {
+
           let nextFrom = next ? (next.from || 'chan') : null;
 
           let sequence = 'single';
@@ -1051,7 +1179,6 @@ class MessagesView extends React.Component {
 
           const isReply = !(thisFrom == this.props.myUserId);
           const deliveryStatus = topic.msgStatus(msg, true);
-
           let userFrom = thisFrom, userName, userAvatar;
           const user = topic.userDesc(thisFrom);
           if (user && user.public) {
@@ -1080,12 +1207,25 @@ class MessagesView extends React.Component {
             if (!prevDate || prevDate.toDateString() != thisDate.toDateString()) {
               messageNodes.push(
                 <MetaMessage
+                  ts={msg.ts}
                   date={dateFmt.format(msg.ts)}
                   locale={this.props.intl.locale}
                   key={'date-' + msg.seq} />
               );
               prevDate = thisDate;
             }
+            // only show icebreakers to not PM family
+            if(this.isFamily && !this.isPremium && !icebreaker(msg?.content?.txt)
+              ) {
+              // only show the `aupairSentMessage` banner once
+              if(!messageNodes.find(node => node.props.banner === 'aupairSentMessage'))
+              {aupairSentMessage = true;
+               messageAuthors.push(msg.from);
+               messageNodes.push(
+                 <Banner banner="aupairSentMessage"/>);
+              } else {return;}
+            } else if (niIcebreaker(msg.content.txt)) {
+                messageAuthors.push(msg.from);
             messageNodes.push(
               <ChatMessage
                 tinode={this.props.tinode}
@@ -1103,11 +1243,11 @@ class MessagesView extends React.Component {
                 received={deliveryStatus}
                 uploader={msg._uploader}
                 viewportWidth={this.props.viewportWidth}  // Used by `formatter`.
-                showContextMenu={this.handleShowMessageContextMenu}
                 onImagePreview={this.handleImagePostview}
                 onFormResponse={this.handleFormResponse}
                 onError={this.props.onError}
                 onCancelUpload={this.handleCancelUpload}
+                onRemoveChat={this.handleRemoveChat}
                 pickReply={this.handlePickReply}
                 replyToSeq={replyToSeq}
                 onQuoteClick={this.handleQuoteClick}
@@ -1115,10 +1255,52 @@ class MessagesView extends React.Component {
                 userIsWriter={this.state.isWriter}
                 key={msg.seq} />
             );
+              messageNodes.push(
+              <Banner banner="notInterested" onRemoveChat={this.handleRemoveChat} />);
+            } else {
+              // NEVER TICK RECEIVED ON NOT ICEBREAKER TO A NOT-PM
+              const received = !topicIsPremium && !icebreaker(msg?.content?.txt) && (msg?.from !== msg?.topic) ? 4 : deliveryStatus;
+              messageAuthors.push(msg.from);
+            messageNodes.push(
+              <ChatMessage
+                tinode={this.props.tinode}
+                content={msg.content}
+                mimeType={msg.head ? msg.head.mime : null}
+                timestamp={msg.ts}
+                response={isReply}
+                seq={msg.seq}
+                isGroup={groupTopic}
+                isChan={this.state.channel}
+                userFrom={userFrom}
+                userName={userName}
+                userAvatar={userAvatar}
+                sequence={sequence}
+                received={received}
+                uploader={msg._uploader}
+                viewportWidth={this.props.viewportWidth}  // Used by `formatter`.
+                onImagePreview={this.handleImagePostview}
+                onFormResponse={this.handleFormResponse}
+                onError={this.props.onError}
+                onCancelUpload={this.handleCancelUpload}
+                onRemoveChat={this.handleRemoveChat}
+                pickReply={this.handlePickReply}
+                replyToSeq={replyToSeq}
+                onQuoteClick={this.handleQuoteClick}
+                ref={ref}
+                userIsWriter={this.state.isWriter}
+                key={msg.seq} />
+            )};
+            if ((this.isPremium && this.isFamily || !this.isFamily) &&
+                // show banner instead of messages to not premium
+                [...new Set([...messageAuthors])].length === 2 &&
+                   !messageNodes.find(node => node.props.banner))
+            {messageNodes.push(<Banner banner="iceBrokenPremium"/>)
+                           }
           }
         });
 
         let lastSeen = null;
+        let lastSeenTime = null;
         if (isChannel) {
           lastSeen = formatMessage(messages.channel);
         } else {
@@ -1128,55 +1310,102 @@ class MessagesView extends React.Component {
               lastSeen = formatMessage(messages.online_now);
             } else if (cont.seen) {
               lastSeen = formatMessage(messages.last_seen) + ": " +
-                shortDateFormat(cont.seen.when, this.props.intl.locale);
+                shortDateFormat(cont.seen.when, this.props.intl.locale).date;
+                lastSeenTime = shortDateFormat(cont.seen.when, this.props.intl.locale).time;
               // TODO: also handle user agent in c.seen.ua
             }
           }
         }
+
         const avatar = this.state.avatar || true;
         const online = this.state.deleted ? null :
-          this.props.online ? 'online' + (this.state.typingIndicator ? ' typing' : '') : 'offline';
+        this.props.online ? 'online' + (this.state.typingIndicator ? ' typing' : '') : 'offline';
 
-        const titleClass = 'panel-title' + (this.state.deleted ? ' deleted' : '');
+        const titleClass = 'message-title__name panel-title' + (this.state.deleted ? ' deleted' : '');
+        const icebreakerInitList = this.is_family ? this.icebreakers.initial?.gf_to_ap : this.icebreakers.initial?.ap_to_gf;
+        let icebreakerIsVisible = topic?.seq > 0 && icebreakerInitList && icebreakerInitList.length > 0;
+        const wrapperClasses = 'message-view-wrapper' + (icebreakerIsVisible ? ' icebreaker-not-visible' : ' icebreaker-visible') + (this.state.isSelected && !this.inSelectedArray(this.state.druname) ? 'selected-blured' : '');
+        const premiumMessageLimit = topic.seq >= 2 && authorsList(topic).length > 1;
+        const notPremiumFamily = this.isFamily && !this.isPremium && premiumMessageLimit;
 
+        const notInterestedInMessages = () => {
+          let count = 0;
+              topic.messages((msg, prev, next, i) => {
+                if(niIcebreaker(msg.content?.txt))
+                 count ++;
+              });
+          return count;
+        };
+
+        // try {
+        //   if (!this.state.title)
+        //
+        //     throw Object.assign(
+        //       new Error(
+        //         `unnamed topic in the message-view component`,
+        //         {data: {
+        //           user: window.drupalSettings.user.uid,
+        //           topic: this.state.title
+        //         }}
+        //       ));
+        // } catch (e) {
+        //   Sentry.captureException(e);
+        //   console.error(e);
+        // };
+        const gender = {'F': this.props.intl.formatMessage(messages.female), 'M': this.props.intl.formatMessage(messages.male)};
+        const childrenString = Drupal.t('apw.dashboard.profile.my_profile.family_children').replace('@children', topic.public?.noc);
+        const countryString =  topic.public?.cof && window.drupalSettings?.tinode?.country_mapping[topic.public.cof];
         component2 = (
-          <>
-            <div id="topic-caption-panel" className="caption-panel">
+          <div className={wrapperClasses}>
+            <div id="topic-caption-panel" className="cursor-pointer">
               {this.props.displayMobile ?
-                <a href="#" id="hide-message-view" onClick={(e) => {e.preventDefault(); this.props.onHideMessagesView();}}>
+                <a href="#" id="hide-message-view" onClick={(e) => {e.preventDefault(); e.stopPropagation(); this.props.onHideMessagesView();}}>
                   <i className="material-icons">arrow_back</i>
                 </a>
                 :
-                null}
-              <div className="avatar-box">
-                <LetterTile
-                  tinode={this.props.tinode}
-                  avatar={avatar}
-                  topic={this.state.topic}
-                  title={this.state.title}
-                  deleted={this.state.deleted} />
-                {!isChannel ? <span className={online} /> : null}
-              </div>
-              <div id="topic-title-group">
-                <div id="topic-title" className={titleClass}>{
-                  this.state.title ||
-                  <i><FormattedMessage id="unnamed_topic" defaultMessage="Unnamed"
-                    description="Title shown when the topic has no name" /></i>
-                }<ContactBadges badges={icon_badges} /></div>
-                <div id="topic-last-seen">{lastSeen}</div>
-              </div>
+              null}
+                <div className="topic-caption-info" onClick={() => this.handleNavigateToModal()}>
+                  <div className="avatar-box">
+                    <LetterTile
+                      tinode={this.props.tinode}
+                      avatar={avatar}
+                      topic={this.state.topic}
+                      title={this.state.title}
+                      deleted={this.state.deleted} />
+                    {!isChannel ? <span className={online} /> : null}
+                  </div>
+
+                  <div id="topic-title-group" className='message-title'>
+                    <div id="topic-title" className={titleClass}><span>{
+                      this.state.title ||
+                        <i><FormattedMessage id="unnamed_topic" defaultMessage="Unnamed"
+                                            description="Title shown when the topic has no name" /></i>
+                    }</span><ContactBadges badges={icon_badges} />
+
+                      {this.state.inFavorites && <div><i className={`apw-icon-bookmark-on apw-icon-topic-title`}></i></div>}
+                    </div>
+                    <div id="topic-last-seen" className='message__last-seen'>{`${lastSeen ? lastSeen : ''}`}<span>{lastSeenTime}</span></div>
+                  </div>
+                </div>
               {groupTopic ?
                 <GroupSubs
                   tinode={this.props.tinode}
                   subscribers={this.state.onlineSubs} /> :
                 <div id="topic-users" />
               }
+              <Pin tinode={this.props.tinode} item={this.props.topic} me={this.props.tinode.getMeTopic()}/>
               <div>
                 <a href="#" onClick={this.handleContextClick}>
                   <i className="material-icons">more_vert</i>
                 </a>
               </div>
             </div>
+            {this.state.isSelected && !this.inSelectedArray(this.state.druname) &&
+             <>
+               <div className="selected-messages-overlayed-text">{Drupal.t('apw.dashboard.selected.overlayed_conversation')}</div>
+               <div className='message-view-wrapper__inner selected-messages-overlay'></div>
+            </>}
+          <div className="message-view-wrapper__inner">
             {this.props.displayMobile ?
               <ErrorPanel
                 level={this.props.errorLevel}
@@ -1191,7 +1420,14 @@ class MessagesView extends React.Component {
               </button>
               <div id="messages-panel" ref={this.handleScrollReference}>
                 <ul id="scroller" className={chatBoxClass}>
-                  {messageNodes}
+                  {notInterestedInMessages() > 0 ?
+                   <>{messageNodes}</> :
+                   <>
+                     {this.isFamily && !this.isPremium && !notPremiumFamily && !aupairSentMessage && <Banner banner="upgrade"/> }
+                     {messageNodes}
+                     {notPremiumFamily && !aupairSentMessage && <Banner banner="iceBroken"/>}
+                   </>
+                  }
                 </ul>
               </div>
               {!this.state.isReader ?
@@ -1205,22 +1441,13 @@ class MessagesView extends React.Component {
               </div>
               : null }
             </div>
-            {this.state.peerMessagingDisabled && !this.state.unconfirmed ?
-              <div id="peer-messaging-disabled-note">
-                <i className="material-icons secondary">block</i> <FormattedMessage
-                  id="peers_messaging_disabled" defaultMessage="Peer's messaging is disabled."
-                  description="Shown when the p2p peer's messaging is disabled" /> <a href="#"
-                    onClick={this.handleEnablePeer}><FormattedMessage id="enable_peers_messaging"
-                    defaultMessage="Enable" description="Call to action to enable peer's messaging" /></a>.
-              </div> : null}
-            {this.state.unconfirmed ?
-              <Invitation onAction={this.handleNewChatAcceptance} />
-              :
+            <div id="send-message-wrapper">
               <SendMessage
+                topic={this.state.topic}
                 tinode={this.props.tinode}
                 topicName={this.state.topic}
                 noInput={!!this.props.forwardMessage}
-                disabled={!this.state.isWriter || this.state.deleted}
+                disabled={notPremiumFamily || !this.state.isWriter || this.state.deleted}
                 onKeyPress={this.sendKeyPress}
                 onSendMessage={this.sendMessage}
                 onAttachFile={this.props.forwardMessage ? null : this.handleAttachFile}
@@ -1229,15 +1456,35 @@ class MessagesView extends React.Component {
                 onError={this.props.onError}
                 reply={this.state.reply}
                 onQuoteClick={this.handleQuoteClick}
-                onCancelReply={this.handleCancelReply} />}
-          </>
-        );
+                onCancelReply={this.handleCancelReply} />
+
+               <div className="ice-breaker-wrapper">
+                 <Icebreakers subscribe={this.subscribe} tinode={this.props.tinode} topic={topic} premiumMessageLimit={premiumMessageLimit} aupairSentMessage={this.state.aupairSentMessage}/>
+               </div>
+             </div>
+            </div>
+            {this.state.peerMessagingDisabled && !this.state.unconfirmed ?
+              <div id="peer-messaging-disabled-note">
+                <i className="material-icons secondary">block</i> <FormattedMessage
+                  id="peers_messaging_disabled" defaultMessage="Peer's messaging is disabled."
+                  description="Shown when the p2p peer's messaging is disabled" /> <a href="#"
+                    onClick={this.handleEnablePeer}><FormattedMessage id="enable_peers_messaging"
+                    defaultMessage="Enable" description="Call to action to enable peer's messaging" /></a>.
+              </div> : null}
+            {
+//DISABLING THE UNCONFIRMED STATE IN ORDER TO NOT SHOW THE INVITATION
+              // this.state.unconfirmed ?
+              // <Invitation onAction={this.handleNewChatAcceptance} />
+              // :
+             }
+            </div>
+          );
       }
 
-      component = <div id="topic-view">{component2}</div>
+      component = component2;
     }
     return component;
   }
 };
 
-export default injectIntl(MessagesView);
+export default withRouter(injectIntl(MessagesView));

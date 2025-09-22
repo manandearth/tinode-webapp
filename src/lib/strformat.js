@@ -6,14 +6,25 @@ export function shortDateFormat(then, locale) {
     // Same year.
     if (then.getMonth() == now.getMonth() && then.getDate() == now.getDate()) {
       // Same month and day, show time only.
-      return then.toLocaleTimeString(locale, {hour12: false, hour: '2-digit', minute: '2-digit'});
+
+      return { date: then.toLocaleTimeString(locale),
+               time: then.toLocaleTimeString(locale, {hour12: false, hour: '2-digit', minute: '2-digit'})
+             }
     }
     // Different month and/or day, show month day, time.
-    return then.toLocaleDateString(locale,
-      {hour12: false, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit'});
+    return {
+      date: then.toLocaleDateString(locale,
+                                    {hour12: false, month: 'short', day: 'numeric'}),
+      time: then.toLocaleTimeString(locale,
+                                    {hour: '2-digit', minute: '2-digit'})
+           }
   }
+
   // Different year: just show the date.
-  return then.toLocaleDateString(locale, {year: 'numeric', month: 'short', day: 'numeric'});
+  return {
+    date: then.toLocaleDateString(locale, {year: 'numeric', month: 'short', day: 'numeric'}),
+    time: ''
+  }
 }
 
 // Convert seconds to minutes:seconds, i.e. 156 sec -> 2:36.

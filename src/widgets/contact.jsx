@@ -11,31 +11,42 @@ import { Drafty } from 'tinode-sdk';
 import { previewFormatter } from '../lib/formatters.js';
 import { deliveryMarker } from '../lib/utils.js';
 
-class Contact extends React.Component {
-  constructor(props) {
-    super(props);
+function Contact(props) {
 
-    this.handleClick = this.handleClick.bind(this);
-    this.handleContextClick = this.handleContextClick.bind(this);
-  }
-
-  handleClick(e) {
+  
+  function handleClick(e) {
     e.preventDefault();
     e.stopPropagation();
-    if (this.props.onSelected) {
-      // Index this.props.index is used by GroupManager.
-      this.props.onSelected(this.props.item, this.props.index);
+    if (props.onSelected) {
+      // Index props.index is used by GroupManager.
+      props.onSelected(props.item, props.index);
     }
   }
 
-  handleContextClick(e) {
+  function handleContextClick(e) {
     e.preventDefault();
     e.stopPropagation();
-    this.props.showContextMenu({ topicName: this.props.item, y: e.pageY, x: e.pageX });
+    props.showContextMenu({ topicName: props.item, y: e.pageY, x: e.pageX });
   }
 
-  render() {
-    let title = this.props.title;
+  let title = props.title;
+// Handle no topic
+  React.useEffect(() => {
+    try { if(!title)
+      throw Object.assign(new Error(
+        `unnamed topic in the contact component`,
+        {data: {
+          user: window.drupalSettings.user.uid,
+          topic: title
+        }
+        }
+      ));
+        } catch (e) {
+          console.error(e);
+        }; 
+  },[]);
+  
+ 
     if (!title) {
       title = <i><FormattedMessage id="unnamed_topic" defaultMessage="Unnamed"
         description="Title shown when the topic has no name" /></i>;
@@ -43,85 +54,112 @@ class Contact extends React.Component {
       // FIXME: this is probably wrong for RTL languages.
       title = title.substring(0, 28) + '…';
     }
-    const online = this.props.now ? 'online' : 'offline';
-    const avatar = this.props.avatar ? this.props.avatar : true;
-    const badges = this.props.badges ? this.props.badges.slice() : [];
+    const online = props.now ? 'online' : 'offline';
+    const avatar = props.avatar ? props.avatar : true;
+    const badges = props.badges ? props.badges.slice() : [];
     const icon_badges = [];
-    if (this.props.isVerified) {
+    if (props.isVerified) {
       icon_badges.push({icon: 'verified', color: 'verified-color'});
     }
-    if (this.props.isStaff) {
+    if (props.isStaff) {
       icon_badges.push({icon: 'staff', color: 'staff-color'});
     }
-    if (this.props.isDangerous) {
+    if (props.isDangerous) {
       icon_badges.push({icon: 'dangerous', color: 'danger-color'});
     }
-    if (this.props.acs) {
-      if (this.props.showMode) {
-        badges.push({name: this.props.acs.getMode(), key: 'mode'});
+    if (props.acs) {
+      if (props.showMode) {
+        badges.push({name: props.acs.getMode(), key: 'mode'});
       }
-      if (this.props.acs.isMuted()) {
+      if (props.acs.isMuted()) {
         icon_badges.push({icon: 'muted'});
       }
-      if (!this.props.acs.isJoiner()) {
+      if (!props.acs.isJoiner()) {
         icon_badges.push({icon: 'banned'});
       }
     }
 
-    // The this.props.preview contains alreay shortened Drafty or string.
+    // The props.preview contains alreay shortened Drafty or string.
     let preview;
-    if (typeof this.props.preview == 'string') {
-      preview = this.props.preview;
-    } else if (Drafty.isValid(this.props.preview)) {
-      preview = React.createElement(React.Fragment, null, Drafty.format(this.props.preview, previewFormatter,
-        {formatMessage: this.props.intl.formatMessage}));
-    } else if (this.props.preview) {
+    if (typeof props.preview == 'string') {
+      preview = props.preview;
+    } else if (typeof props.preview == 'object') {
+      preview = <>{Drupal.t('apw.dashboard.profile.messenger_file')}</>
+    } else if (Drafty.isValid(props.preview)) {
+      preview = React.createElement(React.Fragment, null, Drafty.format(props.preview, previewFormatter,
+        {formatMessage: props.intl.formatMessage}));
+    } else if (props.preview) {
       preview =
         <><i className="material-icons gray">warning_amber</i> <i className="gray">
           <FormattedMessage id="invalid_content"
             defaultMessage="invalid content" description="Shown when the message is unreadable" /></i>
         </>;
     }
-
-    const icon = deliveryMarker(this.props.received);
+    const icon = props.received && deliveryMarker(props.received);
     const marker = icon ? <i className={'material-icons small space-right' +
       (icon.color ? ' ' + icon.color : '')}>{icon.name}</i> : null;
-    const titleClass = 'contact-title' + (this.props.deleted ? ' deleted' : '');
+    const titleClass = 'contact-title' + (props.deleted ? ' deleted' : '');
 
+    // displays date
+  const today = new Date();
+  let latestMsgDate;
+
+    // if message has been sent today, display time
+    // if message has been sent before, display date
+    if(props.touched.toLocaleDateString() === today.toLocaleDateString()) {
+      latestMsgDate = props.touched.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
+    } else {
+      latestMsgDate = props.touched.toLocaleDateString()
+    }
+    
     return (
-      <li className={!this.props.showCheckmark && this.props.selected ? 'selected' : null} onClick={this.handleClick}>
+      <li 
+        className={`${!props.showCheckmark && props.selected === props.item ? 'selected' : ''}${props.unread > 0 && !props.fromMe ? 'has-unread' : ''}`} 
+        onClick={props.fromDashboard ? null : handleClick}>
         <div className="avatar-box">
           <LetterTile
-            tinode={this.props.tinode}
+            tinode={props.tinode}
             avatar={avatar}
-            title={this.props.title}
-            topic={this.props.item}
-            deleted={this.props.deleted} />
-          {this.props.deleted ? <i className="deleted material-icons">cancel</i> :
-            this.props.showOnline ? <span className={online} /> :
-            (this.props.showCheckmark && this.props.selected) ?
+            title={props.title}
+            topic={props.item}
+            deleted={props.deleted} />
+          {props.deleted ? <i className="deleted material-icons">cancel</i> :
+            props.showOnline ? <span className={online} /> :
+            (props.showCheckmark && props.selected) ?
             <i className="checkmark material-icons">check_circle</i>
             : null}
         </div>
         <div className="text-box">
-          <div><span className={titleClass}>{title}</span>
-            {this.props.isChannel ? <img src="/img/channel.png" className="channel" alt="channel" /> : null}
+          <div className='contact-info'>
+            <span className={titleClass}>{title}</span>
+
+            {props.isChannel ? <img src="/img/channel.png" className="channel" alt="channel" /> : null}
             <ContactBadges badges={icon_badges} />
-            {!this.props.deleted ? <UnreadBadge count={this.props.unread} /> : null}
+            
+            {props.showMode ?
+              <span><ContactBadges badges={badges} /></span> :
+            props.small ? null : <div className="contact-comment">{
+              /* Here is where the marker ticks will go (currently disabled)
+                Just pass them as: {marker}
+              */
+            }<span>{preview || props.comment || '\u00A0'}</span>
+              </div>}
           </div>
-          {this.props.showMode ?
-            <span><ContactBadges badges={badges} /></span> :
-            this.props.small ? null : <div className="contact-comment">{marker}<span>{preview || this.props.comment || '\u00A0'}</span></div>}
+          <div className="contact-date flex flex-col gap-2">
+            <span>{latestMsgDate}</span>
+            <div className="flex items-center gap-1 min-h-5">
+              <UnreadBadge count={props.unread} />
+              {props.showContextMenu ?
+                <span className="menuTrigger">
+                  <a href="#" onClick={handleContextClick}>
+                    <i className="material-icons">expand_more</i>
+                  </a>
+                </span> : null}
+            </div>
+          </div>
         </div>
-        {this.props.showContextMenu ?
-          <span className="menuTrigger">
-            <a href="#" onClick={this.handleContextClick}>
-              <i className="material-icons">expand_more</i>
-            </a>
-          </span> : null}
       </li>
     );
-  }
 };
 
 export default injectIntl(Contact);

@@ -7,13 +7,13 @@ export const APP_NAME = 'TinodeWeb/' + (PACKAGE_VERSION || '0.17');
 export const API_KEY = 'AQEAAAABAAD_rAp4DJh05a1HAwFT3A6K';
 
 // The array of possible hosts to connect to.
-export const KNOWN_HOSTS = {hosted: 'web.tinode.co', local: 'localhost:6060'};
+export const KNOWN_HOSTS = {hosted: 'tinode.1xinternet.de/', local: 'tinode.1xinternet.de/'};
 
 // Default host name and port to connect to.
 export const DEFAULT_HOST = KNOWN_HOSTS.hosted;
 
 // Enable console logging.
-export const LOGGING_ENABLED = true;
+export const LOGGING_ENABLED = false;
 
 // Minimum time between two keypress notifications, milliseconds.
 export const KEYPRESS_DELAY = 3_000;
@@ -41,7 +41,8 @@ export const NO_ACCESS_MODE = 'N';
 
 // Mediaquery breakpoint between desktop and mobile, in px. Should match the value
 // in @media (max-size: 640px) in base.css
-export const MEDIA_BREAKPOINT = 640;
+export const MEDIA_BREAKPOINT = 960;
+export const HEADER_BREAKPOINT = 1365;
 // Size of css 'rem' unit in pixels. Default 1rem = 10pt = 13px.
 export const REM_SIZE = 13;
 
@@ -91,7 +92,7 @@ export const MAX_TITLE_LENGTH = 60;
 export const MAX_TOPIC_DESCRIPTION_LENGTH = 360;
 
 // Length of message previews in chat list, in characters.
-export const MESSAGE_PREVIEW_LENGTH = 80;
+export const MESSAGE_PREVIEW_LENGTH = 45;
 
 // Length of a quote in quoted reply (for outgoing messages).
 export const QUOTED_REPLY_LENGTH = 30;
@@ -111,3 +112,10 @@ export const LINK_PRIVACY_POLICY = 'https://tinode.co/privacy.html';
 
 // Link to Terms of Service.
 export const LINK_TERMS_OF_SERVICE = 'https://tinode.co/terms.html';
+
+//  Amount of messages displayed in the dashboard
+export const DASHBOARD_CONTACTS = 3
+
+// migration date , before which dates should not be displayed
+
+export const MIGRATION_DATE = new Date('4/21/2023')

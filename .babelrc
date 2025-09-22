@@ -1,7 +1,21 @@
 {
-  "presets": ["@babel/preset-react", "@babel/preset-env"],
+  "presets": [
+    [
+      "@babel/preset-react",
+              {
+                "runtime": "classic" // changed automatic to classic
+              },
+             ],
+              [
+                "@babel/preset-env",
+                {
+                  include: ['proposal-optional-chaining'],
+                }
+              ],
+  ],
   "comments": false,
   "plugins": [
+      "@babel/plugin-transform-optional-chaining",
     [
       "formatjs",
       {
@@ -9,5 +23,8 @@
         "ast": true
       }
     ]
-  ]
+  ],
+  "assumptions": {
+    "noDocumentAll": true
+  }
 }

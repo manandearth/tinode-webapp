@@ -91,6 +91,16 @@ const messages = defineMessages({
     defaultMessage: 'Remove',
     description: 'Remove user from topic'
   },
+  member_pin: {
+    id: 'menu_item_member_pin',
+    defaultMessage: 'Pin',
+    description: 'Add chat to pinned'
+  },
+  member_unpin: {
+    id: 'menu_item_member_unpin',
+    defaultMessage: 'Remove pin',
+    description: 'Unpin chat'
+  },
   archive: {
     id: 'menu_item_archive_topic',
     defaultMessage: 'Archive',
@@ -152,7 +162,7 @@ class ContextMenu extends React.Component {
         handler: (params, errorHandler) => {
           return props.onShowAlert(
             formatMessage(messages.clear_for_all), // title
-            formatMessage(message.delete_messages_warning), // content
+            formatMessage(messages.delete_messages_warning), // content
             (() => { return this.deleteMessages(true, true, params, errorHandler); }),
             null, // "OK"
             true, // Show Reject button
@@ -254,14 +264,30 @@ class ContextMenu extends React.Component {
       },
       'topic_archive': {
         id: 'topic_archive',
-        title: formatMessage(messages.archive),
+        // Use the delete string for archiving.
+        title: formatMessage(messages.delete),
+
         handler: (params, errorHandler) => {
           const topic = this.props.tinode.getTopic(params.topicName);
           if (!topic) {
             console.warn("Topic not found: ", params.topicName);
             return;
           }
-          return topic.archive(true).catch((err) => {
+          // We need to differentiate between archive types. So we send an extra attribute "delete_via_archive".
+          topic.delete_via_archive = function() {
+            if (this.private && !this.private.arch == false) {
+              return Promise.resolve(true);
+            }
+            return this.setMeta({
+              desc: {
+                private: {
+                  arch: true,
+                  delete_via_archive: true,
+                }
+              }
+            });
+          };
+          return topic.delete_via_archive().catch((err) => {
             if (errorHandler) {
               errorHandler(err.message, 'err');
             }
@@ -289,6 +315,35 @@ class ContextMenu extends React.Component {
         id: 'permissions',
         title: formatMessage(messages.edit_permissions),
         handler: null
+      },
+      'member_pin': {
+        id: 'member_pin',
+        title: this.props.tinode.getMeTopic().private?.pinned.includes(this.props.params.topicName) ? formatMessage(messages.member_unpin) : formatMessage(messages.member_pin),
+        // title: formatMessage(messages.member_pin),
+        handler: (params, errorHandler) => {
+          const topic = this.props.tinode.getTopic(params.topicName);
+          const me = this.props.tinode.getMeTopic();
+          const pins = me.private?.pinned || [];
+          const pinned = pins.includes(params.topicName);
+          if (!topic) {
+            console.warn("Topic or user not found: '" + params.topicName + "', '" + params.user + "'");
+            return;
+          }
+          if (!pinned) {
+            me.setMeta(
+              {desc:
+               {private: {pinned: [...pins, params.topicName]}}
+              }
+            );
+          } else {
+            const filteredPinned = pins.filter(topic => topic !== params.topicName);
+            me.setMeta(
+              {desc:
+               {private: {pinned: filteredPinned.length > 0 ? filteredPinned : ['0']}}
+              }
+            );
+          }
+        }
       },
       'member_delete': {
         id: 'member_delete',
@@ -444,7 +499,8 @@ class ContextMenu extends React.Component {
       if (typeof item == 'string') {
         item = this.MenuItems[item];
       }
-      if (item && item.title) {
+      // 2 items in the menu only: "Delete" topic from the list, using topic_archive, and "Pin" conversation.
+      if (item && item.title && (item.id === 'topic_archive' || item.id === 'member_pin')) {
         menu.push(
           item.title == '-' ?
             <li className="separator" key={count} />

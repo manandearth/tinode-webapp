@@ -13,7 +13,7 @@ export default class EditAccountView extends React.PureComponent {
 
   handleCheckboxClick(what, checked) {
     if (what == 'sound') {
-      this.props.onToggleMessageSounds(checked);
+      null;
     } else if (what == 'alert') {
       this.props.onTogglePushNotifications(checked);
     } else if (what == 'incognito') {
@@ -24,14 +24,6 @@ export default class EditAccountView extends React.PureComponent {
   render() {
     return (
         <div className="scrollable-panel">
-          <div className="panel-form-row">
-            <label htmlFor="message-sound">
-              <FormattedMessage id="label_message_sound" defaultMessage="Message sound:"
-                description="Label for message sounds toggle" />
-            </label>
-            <CheckBox name="sound" id="message-sound"
-              checked={this.props.messageSounds} onChange={this.handleCheckboxClick} />
-          </div>
           <div className="panel-form-row">
             <label htmlFor="desktop-alerts">
             {this.props.desktopAlertsEnabled ?

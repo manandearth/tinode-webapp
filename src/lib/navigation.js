@@ -22,21 +22,43 @@ export default class HashNavigation {
     return {path: path, params: params};
   }
 
-  static navigateTo(url) {
-    window.location.hash = url;
+  static navigateTo(url, navigate, replace = false) {
+
+    if (!url || url?.length === 0) {
+      return;
+    }
+    const subroute = window.location.pathname.split('/')[3];
+    if (subroute !== 'messages') {
+      return;
+    }
+    if (url) {
+      const hash = url.startsWith('#') ? url : `#${url}`;
+      navigate({hash: hash}, {replace: replace});
+    }
   }
 
   static composeUrlHash(path, params) {
-    let url = path.join('/');
+    const cleanPath = (path || [])
+      .filter(Boolean)
+      .map(part => part.replace(/^[#/]+/, '')); // remove all leading # and / characters
+
     const args = [];
     for (const key in params) {
       if (params.hasOwnProperty(key)) {
-        args.push(key + '=' + params[key]);
+        args.push(encodeURIComponent(key) + '=' + encodeURIComponent(params[key]));
       }
     }
+
+    // Return '' if no path and no query params
+    if (cleanPath.length === 0 && args.length === 0) {
+      return '';
+    }
+
+    let url = '#/' + cleanPath.join('/');
     if (args.length > 0) {
       url += '?' + args.join('&');
     }
+
     return url;
   }
 
@@ -54,8 +76,13 @@ export default class HashNavigation {
 
   static setUrlSidePanel(hash, sidepanel) {
     const parsed = this.parseUrlHash(hash);
-    parsed.path[0] = sidepanel;
-    return this.composeUrlHash(parsed.path, parsed.params);
+    if (parsed) {
+      parsed.path[0] = sidepanel;
+      return this.composeUrlHash(parsed.path, parsed.params);
+    } else {
+      return null;
+    }
+
   }
 
   static setUrlInfoPanel(hash, infopanel) {

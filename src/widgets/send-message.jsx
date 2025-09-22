@@ -8,11 +8,11 @@ import AudioRecorder from './audio-recorder.jsx';
 import { KEYPRESS_DELAY } from '../config.js';
 import { filePasted } from '../lib/blob-helpers.js';
 import { replyFormatter } from '../lib/formatters.js';
-
+import { postMessageSent } from '../lib/utils.js';
 const messages = defineMessages({
   messaging_disabled: {
     id: 'messaging_disabled_prompt',
-    defaultMessage: 'Messaging disabled',
+    defaultMessage: 'Please upgrade your account',
     description: 'Prompt in SendMessage in read-only topic'
   },
   type_new_message: {
@@ -47,7 +47,9 @@ class SendMessage extends React.PureComponent {
       audioRec: false,
       audioAvailable: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
       // Make initial keypress time as if it happened 5001 milliseconds in the past.
-      keypressTimestamp: new Date().getTime() - KEYPRESS_DELAY - 1
+      keypressTimestamp: new Date().getTime() - KEYPRESS_DELAY - 1,
+      myUID: window.drupalSettings.tinode.id,
+      topicName: window.location.hash?.split('/')[1],
     };
 
     this.handlePasteEvent = this.handlePasteEvent.bind(this);
@@ -78,7 +80,7 @@ class SendMessage extends React.PureComponent {
   }
 
   componentDidUpdate(prevProps) {
-    if (this.messageEditArea) {
+    if (this.messageEditArea && !window.matchMedia("(max-width: 767px)").matches) {
       this.messageEditArea.focus();
     }
 
@@ -137,13 +139,18 @@ class SendMessage extends React.PureComponent {
   handleSend(e) {
     e.preventDefault();
     const message = this.state.message.trim();
+    if (typeof message === 'string' && message !== '') {
+      postMessageSent({p: this.props.topicName || this.state.topicName , a: this.props.tinode._myUID || this.state.myUID});
+    }
     if (message || this.props.acceptBlank || this.props.noInput) {
       this.props.onSendMessage(message);
-      this.setState({message: ''});
+      this.setState({message: ''}, () => {
+        this.messageEditArea.style.height = 0;
+      });
     }
   }
 
-  /* Send on Enter key */
+  /* Send on Enter + Shift key */
   handleKeyPress(e) {
     if (this.state.audioRec) {
       // Ignore key presses while audio is being recorded.
@@ -152,10 +159,9 @@ class SendMessage extends React.PureComponent {
       return;
     }
 
-    // Remove this if you don't want Enter to trigger send
+    // Remove this if you don't want Enter + Shift to trigger send
     if (e.key === 'Enter') {
-      // Have Shift-Enter insert a line break instead
-      if (!e.shiftKey) {
+      if (e.shiftKey) {
         e.preventDefault();
         e.stopPropagation();
 
@@ -165,6 +171,7 @@ class SendMessage extends React.PureComponent {
   }
 
   handleMessageTyping(e) {
+    this.handleMessageEditAreaResize(this.messageEditArea);
     const newState = {message: e.target.value};
     if (this.props.onKeyPress) {
       const now = new Date().getTime();
@@ -174,6 +181,19 @@ class SendMessage extends React.PureComponent {
       }
     }
     this.setState(newState);
+  }
+
+  // expand height of textarea according to content
+  handleMessageEditAreaResize(textarea) {
+    const message = this.state.message.trim();
+    
+    // check if text area includes a line break or has more than one line AND it has not been manually altered by user
+    if (textarea.style.width === '') {
+      if (message.includes('\n') || textarea.scrollHeight - 4 > textarea.clientHeight) {
+        textarea.style.height = 'auto';
+        textarea.style.height = (textarea.scrollHeight) + 'px';
+      }
+    }
   }
 
   handleQuoteClick(e) {
@@ -201,19 +221,43 @@ class SendMessage extends React.PureComponent {
         {this.state.quote}
       </div>) : null;
     const audioEnabled = this.state.audioAvailable && this.props.onAttachAudio;
+    const notPremiumFamily = window.drupalSettings.tinode.is_family && !window.drupalSettings.tinode.is_premium;
+    
+    // Selected restrict not selected
+    const selectedProfileId = this.props.tinode.getTopic(this.props.topic)?.public?.druname;
+    const selectedArray = window.localStorage.appState && JSON.parse(window.localStorage.appState).selected;
+    const isSelected = window.localStorage.appState && JSON.parse(window.localStorage.appState).ownProfile?.selected;
+    const inSelectedArray = (id) => selectedArray.find(item => item.profile === String(id));
+    
     return (
-      <div id="send-message-wrapper">
+      <>
         {!this.props.noInput ? quote : null}
         <div id="send-message-panel">
-          {!this.props.disabled ?
-            <>
               {this.props.onAttachFile && !this.state.audioRec ?
                 <>
-                  <a href="#" onClick={(e) => {e.preventDefault(); this.attachImage.click();}} title="Add image">
-                    <i className="material-icons secondary">photo</i>
+                  <a href="#" onClick={(e) => {
+                    e.preventDefault();
+                    if (notPremiumFamily  || (isSelected && !inSelectedArray(selectedProfileId))) {
+                      return;
+                    } else {
+                      this.attachImage.click();}}
+                    }
+                     title="Add image"
+                     className='message-icon message-icon--image'
+                  >
+               <i className={`${notPremiumFamily || (isSelected && !inSelectedArray(selectedProfileId)) ? 'disabled' : ''}`}></i>
                   </a>
-                  <a href="#" onClick={(e) => {e.preventDefault(); this.attachFile.click();}} title="Attach file">
-                    <i className="material-icons secondary">attach_file</i>
+                  <a href="#" onClick={(e) => {
+                    e.preventDefault();
+                    if (notPremiumFamily  || (isSelected && !inSelectedArray(selectedProfileId))) {
+                      return;
+                    } else {
+                      this.attachFile.click();}}
+                    }
+                    title="Attach file"
+                    className='message-icon message-icon--attach'
+                  >
+               <i className={`${notPremiumFamily || (isSelected && !inSelectedArray(selectedProfileId)) ? 'disabled' : ''}`}></i>
                   </a>
                 </>
                 :
@@ -221,34 +265,49 @@ class SendMessage extends React.PureComponent {
               {this.props.noInput ?
                 (quote || <div className="hr thin" />) :
                 (this.state.audioRec ?
-                  <AudioRecorder
-                    onDeleted={_ => this.setState({audioRec: false})}
-                    onFinished={this.handleAttachAudio}/> :
-                  <textarea id="sendMessage" placeholder={prompt}
+                 <AudioRecorder
+                   enabled={!notPremiumFamily  || (isSelected && inSelectedArray(selectedProfileId))}
+                   onDeleted={_ => this.setState({audioRec: false})}
+                   onFinished={this.handleAttachAudio}/> :
+                 notPremiumFamily  || (isSelected && !inSelectedArray(selectedProfileId)) ?
+                 <textarea disabled id="sendMessage" /> :
+                 <textarea id="sendMessage" placeholder={prompt}
                     value={this.state.message} onChange={this.handleMessageTyping}
                     onKeyPress={this.handleKeyPress}
                     ref={(ref) => {this.messageEditArea = ref;}}
-                    autoFocus />)}
+                  />
+                )}
               {this.state.message || !audioEnabled ?
-                <a href="#" onClick={this.handleSend} title="Send">
-                  <i className="material-icons">send</i>
+                <a href="#" onClick={this.handleSend} title="Send" className='message-icon message-icon--send'>
+                  <i></i>
                 </a> :
-                !this.state.audioRec ?
-                  <a href="#" onClick={e => {e.preventDefault(); this.setState({audioRec: true})}} title="Voice">
-                    <i className="material-icons">mic</i>
+               // TODO: ISSUE 896 - audio on SAFARI, therefore this is commented out
+               /*
+          !this.state.audioRec ?
+               <a href="#" onClick={e => {
+                 e.preventDefault();
+                 if(notPremiumFamily){
+                   return;
+                 } else {
+                   this.setState({audioRec: true})}}}
+                  title="Voice">
+               <i className={`material-icons ${notPremiumFamily ? 'disabled' : ''}`}>mic</i>
                   </a> :
+                 */
                   null
               }
               <input type="file" ref={(ref) => {this.attachFile = ref;}}
                 onChange={this.handleAttachFile} style={{display: 'none'}} />
               <input type="file" ref={(ref) => {this.attachImage = ref;}} accept="image/*"
                 onChange={this.handleAttachImage} style={{display: 'none'}} />
+              {/*
             </>
-            :
+             :
             <div id="writing-disabled">{prompt}</div>
           }
+                */}
         </div>
-      </div>
+      </>
     );
   }
 };

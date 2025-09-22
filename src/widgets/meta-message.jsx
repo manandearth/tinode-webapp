@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { FormattedMessage } from 'react-intl';
+import { MIGRATION_DATE } from '../config.js';
 
 export default class MetaMessage extends React.PureComponent {
   constructor(props) {
@@ -11,6 +12,7 @@ export default class MetaMessage extends React.PureComponent {
   render() {
     let content = null;
     let bubbleClass = 'bubble';
+    let dateClass;
     if (this.props.deleted) {
       // Message represents a range of deleted messages.
       content = <><i className="material-icons gray">block</i> <i className="gray">
@@ -19,9 +21,13 @@ export default class MetaMessage extends React.PureComponent {
       </i></>
       bubbleClass += ' deleted';
     } else if (this.props.date) {
-      // A date badge.
+      const date = new Date(this.props.date);
+      if (new Date(this.props.ts) <= MIGRATION_DATE) 
+     {
+        return<>{null}</>} else {
       content = <>{this.props.date}</>
-      bubbleClass += ' date';
+      bubbleClass = 'bubble-date';
+      }      // A date badge.
     }
 
     if (!content) {

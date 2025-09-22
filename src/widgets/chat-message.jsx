@@ -6,10 +6,9 @@ import { Drafty, Tinode } from 'tinode-sdk';
 
 import Attachment from './attachment.jsx';
 import LetterTile from './letter-tile.jsx';
-import ReceivedMarker from './received-marker.jsx'
-
+import ReceivedMarker from './received-marker.jsx';
 import { fullFormatter } from '../lib/formatters.js';
-import { sanitizeUrl } from '../lib/utils.js';
+import { allIcebreakers, sanitizeUrl } from '../lib/utils.js';
 
 class BaseChatMessage extends React.PureComponent {
   constructor(props) {
@@ -25,7 +24,6 @@ class BaseChatMessage extends React.PureComponent {
 
     this.handleImagePreview = this.handleImagePreview.bind(this);
     this.handleFormButtonClick = this.handleFormButtonClick.bind(this);
-    this.handleContextClick = this.handleContextClick.bind(this);
     this.handleCancelUpload = this.handleCancelUpload.bind(this);
     this.handleQuoteClick = this.handleQuoteClick.bind(this);
 
@@ -68,30 +66,6 @@ class BaseChatMessage extends React.PureComponent {
     this.props.onFormResponse(e.target.dataset.act, text, data);
   }
 
-  handleContextClick(e) {
-    e.preventDefault();
-    e.stopPropagation();
-    const menuItems = [];
-    if (this.props.received == Tinode.MESSAGE_STATUS_FAILED) {
-      menuItems.push('menu_item_send_retry');
-    }
-    if (this.props.userIsWriter &&
-        this.props.received > Tinode.MESSAGE_STATUS_FAILED &&
-        this.props.received < Tinode.MESSAGE_STATUS_DEL_RANGE) {
-      menuItems.push('menu_item_reply');
-    }
-    menuItems.push('menu_item_forward');
-
-    this.props.showContextMenu({
-      seq: this.props.seq,
-      content: this.props.content,
-      userFrom: this.props.userFrom,
-      userName: this.props.userName,
-      y: e.pageY,
-      x: e.pageX,
-      pickReply: this.props.pickReply
-    }, menuItems);
-  }
 
   handleProgress(ratio) {
     this.setState({progress: ratio});
@@ -111,13 +85,14 @@ class BaseChatMessage extends React.PureComponent {
   }
 
   render() {
-    const sideClass = this.props.sequence + ' ' + (this.props.response ? 'left' : 'right');
+    const sideClass = this.props.sequence + ' ' + (this.props.response ? 'left-side' : 'right-side');
     const bubbleClass = (this.props.sequence == 'single' || this.props.sequence == 'last') ? 'bubble tip' : 'bubble';
     const avatar = this.props.userAvatar || true;
     const fullDisplay = (this.props.isGroup && this.props.response &&
       (this.props.sequence == 'single' || this.props.sequence == 'last'));
-
-    let content = this.props.content;
+    let content = this.props.content?.txt?.startsWith('_gf_') || this.props.content?.txt?.startsWith('_ap_') ?
+        {...this.props.content, txt: allIcebreakers.find(ib => ib.key === this.props.content.txt).trans} : this.props.content;
+    const notInterested = content?.txt === '_gf_ib_ni' || content?.txt === '_ap_ib_ni';
     const attachments = [];
     if (this.props.mimeType == Drafty.getContentType() && Drafty.isValid(content)) {
       Drafty.attachments(content, (att, i) => {
@@ -148,6 +123,7 @@ class BaseChatMessage extends React.PureComponent {
 
     return (
       <li ref={this.props.innerRef} className={sideClass}>
+        <>
         {this.props.isGroup && this.props.response ?
           <div className="avatar-box">
             {fullDisplay ?
@@ -172,13 +148,6 @@ class BaseChatMessage extends React.PureComponent {
                   received={this.props.received} />
                 : null}
             </div>
-            {this.props.showContextMenu ?
-              <span className="menuTrigger">
-                <a href="#" onClick={this.handleContextClick}>
-                  <i className="material-icons">expand_more</i>
-                </a>
-              </span> : null
-            }
           </div>
           {fullDisplay ?
             <div className="author">
@@ -190,6 +159,8 @@ class BaseChatMessage extends React.PureComponent {
             : null
           }
         </div>
+               </>
+              
       </li>
     );
   }
